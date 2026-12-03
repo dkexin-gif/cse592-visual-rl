@@ -1,0 +1,16 @@
+# training outputs (too large for git; share final results separately)
+runs/
+logs/
+*.pt
+*.out
+videos/
+wandb/
+
+# ManiSkill source is cloned by setup_env.sh
+ManiSkill/
+
+# python / editor
+__pycache__/
+*.pyc
+.ipynb_checkpoints/
+.vscode/

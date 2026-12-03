@@ -1,0 +1,106 @@
+# Visual Pretraining and Training Diversity for Robust RL (CSE 592)
+
+Yuchen Liu, Kexin Dang
+
+How does visual pretraining change the amount of training-time visual diversity needed for robust
+RL-based manipulation? We train PPO on ManiSkill 3 `PickCube-v1` from 128×128 RGB + proprioception and compare:
+
+- **Encoders:** NatureCNN trained from scratch vs. frozen ImageNet ResNet-18
+- **Training randomization levels (cumulative):** L0 fixed scene → L1 random colors → L2 + random textures → L3 + random lighting
+  (applied to both the cube and the table)
+- **Metric:** success rate (`success_at_end`) on held-out OOD visual conditions, 100 episodes × 3 seeds
+
+## Setup on Great Lakes
+
+The sbatch files assume the repo lives at `~/cse592` and conda at `~/miniforge3`.
+
+```bash
+git clone <this repo> ~/cse592
+cd ~/cse592
+bash setup_env.sh                 # miniforge + "maniskill" env + ManiSkill v3.0.1 source + ppo_state.py
+mkdir -p logs
+conda activate maniskill && pip install torchvision   # only needed for --encoder=resnet18_frozen
+```
+
+Slurm account `cse592f26_class`, partition `spgpu` (A40).
+
+### Why the code looks the way it does (important)
+
+The A40s run in **Exclusive_Process** compute mode, so SAPIEN cannot do GPU physics + GPU rendering.
+We use **CPU physics + GPU (Vulkan) rendering, one env per worker process**:
+
+- `SAPIEN_DISABLE_RAY_TRACING=1` is required, otherwise no Vulkan device can be created.
+- The GPU is selected by PCI id (`pci:0000:xx:00.0`), read from `nvidia-smi`; ManiSkill 3.0.1's parser
+  is patched at runtime (`patch_pci_parser`).
+- `OMP_NUM_THREADS=1` (etc.) is required, otherwise worker processes fight over cores and throughput collapses.
+- Throughput: ~550–620 env-steps/s with 8 workers → ~2.3 h per 5M-step run.
+
+All of this is already handled in the sbatch files.
+
+## Files
+
+| File | Purpose |
+|---|---|
+| `setup_env.sh` | one-time environment setup |
+| `diag_render.py`, `diag.sbatch` | checks which physics/render combinations work on a node |
+| `bench_cpu_render.py`, `bench.sbatch` | multi-process CPU-physics/GPU-render throughput benchmark |
+| `ppo_state.py`, `ppo_state.sbatch`, `eval_state.sbatch` | state-based PPO reference (GPU physics, no rendering) |
+| `ppo_rgb_cpu.py`, `ppo_rgb.sbatch` | **visual PPO** (main training script) |
+
+## Running visual PPO
+
+```bash
+# options are environment variables; see the header of ppo_rgb.sbatch
+STEPS=5000000 SEED=1 sbatch --time=06:00:00 ppo_rgb.sbatch
+ENCODER=resnet18_frozen STEPS=5000000 SEED=1 sbatch --time=06:00:00 ppo_rgb.sbatch
+ENT=0.005 STEPS=5000000 SEED=4 sbatch --time=06:00:00 ppo_rgb.sbatch                      # entropy bonus
+NENVS=16 STEPS=5000000 SEED=4 sbatch --cpus-per-task=18 --mem=80G --time=06:00:00 ppo_rgb.sbatch
+```
+
+Each run writes to `runs/<exp_name>/` (TensorBoard events, `latest_ckpt.pt`, a checkpoint every 1M steps,
+`final_ckpt.pt`) and prints `FINAL EVAL (100 episodes)` at the end of `logs/ppo_rgb_<jobid>.out`.
+Evaluation always uses the same 100 seeds (`eval_seed_base + i`), so all methods see identical initial states.
+
+## Results so far
+
+| Method | Steps | Success, 100 ep per seed | Return |
+|---|---|---|---|
+| State PPO (privileged state) | 10M | 99.3 ± 0.6% (99 / 99 / 100) | 39.7 |
+| Visual PPO, NatureCNN, L0 fixed scene | 5M | 57.3 ± 49.9% (91 / 0 / 81) | 30.3 |
+
+Seed 2 of the visual baseline gets stuck grasping and holding the cube (return ≈ 20) and never transports it;
+training it to 10M steps did not help. Next: test an entropy bonus and 16 envs to make learning reliable.
+
+## Work split
+
+To avoid editing the same files, each person owns separate files and the two parts meet at one interface.
+
+**Kexin — training & experiments**: owns `ppo_rgb_cpu.py`, `ppo_rgb.sbatch`, `ppo_state*`
+1. Stabilize the L0 baseline (entropy bonus / 16 envs), choose final hyperparameters and step budget
+2. Plug the randomization wrapper into training (`--dr-level`), launch and track the experiment grid
+3. Collect results into `results/*.csv`
+
+**Yuchen — environment, randomization & evaluation**: owns `randomization.py`, `eval_ood.py`, `results/`, figures
+1. `randomization.py`: the 4 training levels + the held-out OOD conditions
+2. Save sample images for each level / OOD condition and check them visually
+3. `eval_ood.py`: evaluate a checkpoint on every OOD condition (100 episodes each) → CSV
+4. Run OOD evaluation on the existing L0 checkpoints first (baseline generalization gap); make the final plots
+
+### Interface (agree on this before coding)
+
+```python
+# randomization.py
+def make_env(env_id: str, env_kwargs: dict, level: int = 0, ood: str | None = None) -> gym.Env:
+    """Return a single (num_envs=1, CPU sim) ManiSkill env.
+    level: 0..3 training randomization level (cumulative).
+    ood:   None, or one of "unseen_color", "unseen_texture", "extreme_light", "distractors".
+    Randomization is resampled at every reset. OOD values must never overlap the training ranges."""
+```
+
+`ppo_rgb_cpu.py`'s worker will call `make_env(...)` instead of `gym.make(...)`, so the rest of the
+training code does not change.
+
+## Git workflow
+
+- Work on your own branch (`kexin/...`, `yuchen/...`), open a pull request into `main`.
+- Never commit `runs/`, `logs/` or checkpoints (see `.gitignore`). Share results as small CSVs in `results/`.
