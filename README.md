@@ -46,6 +46,8 @@ All of this is already handled in the sbatch files.
 | `bench_cpu_render.py`, `bench.sbatch` | multi-process CPU-physics/GPU-render throughput benchmark |
 | `ppo_state.py`, `ppo_state.sbatch`, `eval_state.sbatch` | state-based PPO reference (GPU physics, no rendering) |
 | `ppo_rgb_cpu.py`, `ppo_rgb.sbatch` | **visual PPO** (main training script) |
+| `randomization.py` | PickCube visual randomization and held-out conditions |
+| `check_randomization.py`, `eval_ood.py`, `ood.sbatch` | verify sample frames and evaluate checkpoints |
 
 ## Running visual PPO
 
@@ -60,6 +62,20 @@ NENVS=16 STEPS=5000000 SEED=4 sbatch --cpus-per-task=18 --mem=80G --time=06:00:0
 Each run writes to `runs/<exp_name>/` (TensorBoard events, `latest_ckpt.pt`, a checkpoint every 1M steps,
 `final_ckpt.pt`) and prints `FINAL EVAL (100 episodes)` at the end of `logs/ppo_rgb_<jobid>.out`.
 Evaluation always uses the same 100 seeds (`eval_seed_base + i`), so all methods see identical initial states.
+
+## Checking visual randomization and evaluating OOD
+
+Create `logs/` in the repository, then submit the jobs from that directory on Great Lakes.
+
+```bash
+sbatch ood.sbatch check_randomization.py --output results/randomization_samples.png
+sbatch ood.sbatch eval_ood.py "runs/<exp_name>/final_ckpt.pt" --output results/ood.csv
+```
+
+`eval_ood.py` accepts multiple checkpoints with the same encoder and writes one row per
+checkpoint and condition. It runs 100 deterministic episodes per condition with the same
+reset seeds for L0 and the four OOD conditions. Each OOD condition changes one visual
+factor relative to L0. Use `--encoder resnet18_frozen` for ResNet checkpoints.
 
 ## Results so far
 

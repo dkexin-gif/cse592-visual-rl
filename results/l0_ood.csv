@@ -1,0 +1,16 @@
+checkpoint,encoder,condition,eval_seed_base,episodes,success_count,success_at_end,mean_return
+runs/sweeps/20261203-234614-792eu5sf/n8_ent0_gamma0.8_seed1/final_ckpt.pt,nature_cnn,l0,1000000,100,0,0.0,16.539233799278737
+runs/sweeps/20261203-234614-792eu5sf/n8_ent0_gamma0.8_seed2/final_ckpt.pt,nature_cnn,l0,1000000,100,81,0.81,33.273599462228596
+runs/sweeps/20261203-234614-792eu5sf/n8_ent0_gamma0.8_seed3/final_ckpt.pt,nature_cnn,l0,1000000,100,93,0.93,37.05082304306328
+runs/sweeps/20261203-234614-792eu5sf/n8_ent0_gamma0.8_seed1/final_ckpt.pt,nature_cnn,unseen_color,1000000,100,0,0.0,5.205614116191864
+runs/sweeps/20261203-234614-792eu5sf/n8_ent0_gamma0.8_seed2/final_ckpt.pt,nature_cnn,unseen_color,1000000,100,2,0.02,5.977275505280122
+runs/sweeps/20261203-234614-792eu5sf/n8_ent0_gamma0.8_seed3/final_ckpt.pt,nature_cnn,unseen_color,1000000,100,5,0.05,6.828095105187967
+runs/sweeps/20261203-234614-792eu5sf/n8_ent0_gamma0.8_seed1/final_ckpt.pt,nature_cnn,unseen_texture,1000000,100,0,0.0,14.660513210762293
+runs/sweeps/20261203-234614-792eu5sf/n8_ent0_gamma0.8_seed2/final_ckpt.pt,nature_cnn,unseen_texture,1000000,100,67,0.67,28.98165881264955
+runs/sweeps/20261203-234614-792eu5sf/n8_ent0_gamma0.8_seed3/final_ckpt.pt,nature_cnn,unseen_texture,1000000,100,75,0.75,30.222931061936542
+runs/sweeps/20261203-234614-792eu5sf/n8_ent0_gamma0.8_seed1/final_ckpt.pt,nature_cnn,extreme_light,1000000,100,0,0.0,12.879851970728486
+runs/sweeps/20261203-234614-792eu5sf/n8_ent0_gamma0.8_seed2/final_ckpt.pt,nature_cnn,extreme_light,1000000,100,43,0.43,21.89351217386313
+runs/sweeps/20261203-234614-792eu5sf/n8_ent0_gamma0.8_seed3/final_ckpt.pt,nature_cnn,extreme_light,1000000,100,48,0.48,22.14971220927313
+runs/sweeps/20261203-234614-792eu5sf/n8_ent0_gamma0.8_seed1/final_ckpt.pt,nature_cnn,distractors,1000000,100,0,0.0,17.382177535258233
+runs/sweeps/20261203-234614-792eu5sf/n8_ent0_gamma0.8_seed2/final_ckpt.pt,nature_cnn,distractors,1000000,100,79,0.79,33.15696509815753
+runs/sweeps/20261203-234614-792eu5sf/n8_ent0_gamma0.8_seed3/final_ckpt.pt,nature_cnn,distractors,1000000,100,86,0.86,34.1001707502082
