@@ -1,4 +1,4 @@
-"""Evaluate Visual PPO checkpoints on matched L0 and held-out PickCube episodes."""
+"""Evaluate Visual PPO checkpoints on matched PickCube episodes."""
 
 import argparse
 import csv
@@ -32,14 +32,18 @@ def write_csv(path, rows):
 
 
 def main():
-    from randomization import OOD_CONDITIONS, make_env
+    from randomization import COLOR_DIAGNOSTICS, DR_DESIGNS, OOD_CONDITIONS, make_env
 
-    conditions = ("l0", *OOD_CONDITIONS)
+    training_levels = {"l0": 0, "l1": 1, "l2": 2, "l3": 3}
+    default_conditions = ("l0", *OOD_CONDITIONS)
+    shifted_conditions = (*OOD_CONDITIONS, *COLOR_DIAGNOSTICS)
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("checkpoints", nargs="+", type=Path)
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--encoder", choices=("nature_cnn", "resnet18_frozen"), default="nature_cnn")
-    parser.add_argument("--conditions", nargs="+", choices=conditions, default=conditions)
+    parser.add_argument("--conditions", nargs="+", choices=(*training_levels, *shifted_conditions),
+                        default=default_conditions)
+    parser.add_argument("--dr-design", choices=DR_DESIGNS, default="legacy")
     parser.add_argument("--episodes", type=int, default=100)
     parser.add_argument("--eval-seed-base", type=int, default=1_000_000)
     parser.add_argument("--render-device", default="auto")
@@ -71,8 +75,9 @@ def main():
     rows = []
     agent = None
     for condition in args.conditions:
-        ood = None if condition == "l0" else condition
-        env = make_env(defaults.env_id, env_kwargs, ood=ood)
+        ood = condition if condition in shifted_conditions else None
+        level = training_levels.get(condition, 0)
+        env = make_env(defaults.env_id, env_kwargs, level=level, ood=ood, design=args.dr_design)
         try:
             horizon = find_max_episode_steps_value(env)
             env = FlattenRGBDObservationWrapper(env, rgb=True, depth=False, state=args.include_state)
@@ -91,6 +96,8 @@ def main():
                     success_count=sum(successes), success_at_end=sum(successes) / args.episodes,
                     mean_return=sum(returns) / args.episodes,
                 )
+                if args.dr_design != "legacy":
+                    row["dr_design"] = args.dr_design
                 rows.append(row)
                 print(
                     f"{checkpoint.parent.name}/{checkpoint.name} {condition}: "

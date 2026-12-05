@@ -56,6 +56,8 @@ class Args:
     """append proprioception (agent state) to the image; keep True for the proposal setup"""
     dr_level: Literal[0, 1, 2, 3] = 0
     """training visual randomization: 0 fixed, 1 colors, 2 + textures, 3 + lighting"""
+    dr_design: Literal["legacy", "nested"] = "legacy"
+    """nested uses a wider color palette and samples the lower-level appearances"""
     render_device: str = "auto"
     """'auto' = PCI id of this job's GPU from nvidia-smi"""
 
@@ -132,7 +134,7 @@ def _to_np(obs):
     return {k: v[0].cpu().numpy() for k, v in obs.items()}
 
 
-def worker_main(conn, env_id, env_kwargs, include_state, dr_level=0):
+def worker_main(conn, env_id, env_kwargs, include_state, dr_level=0, dr_design="legacy"):
     torch.set_num_threads(1)
     patch_pci_parser()
     import mani_skill.envs  # noqa: F401  (registers envs)
@@ -141,7 +143,7 @@ def worker_main(conn, env_id, env_kwargs, include_state, dr_level=0):
                                                    FlattenRGBDObservationWrapper)
     from randomization import make_env
 
-    env = make_env(env_id, env_kwargs, level=dr_level)
+    env = make_env(env_id, env_kwargs, level=dr_level, design=dr_design)
     max_steps = gym_utils.find_max_episode_steps_value(env)
     env = FlattenRGBDObservationWrapper(env, rgb=True, depth=False, state=include_state)
     if isinstance(env.action_space, gym.spaces.Dict):
@@ -193,13 +195,14 @@ class ProcVecEnv:
     """N worker processes, each with one CPU-sim env. Mimics the parts of
     ManiSkillVectorEnv that the PPO loop uses. All returned tensors live on `device`."""
 
-    def __init__(self, n, env_id, env_kwargs, include_state, device, ignore_terminations, dr_level=0):
+    def __init__(self, n, env_id, env_kwargs, include_state, device, ignore_terminations, dr_level=0,
+                 dr_design="legacy"):
         self.n, self.device, self.ignore_terminations = n, device, ignore_terminations
         ctx = mp.get_context("spawn")  # never fork a process holding a CUDA context
         self.conns, self.procs = [], []
         for _ in range(n):
             a, b = ctx.Pipe()
-            p = ctx.Process(target=worker_main, args=(b, env_id, env_kwargs, include_state, dr_level),
+            p = ctx.Process(target=worker_main, args=(b, env_id, env_kwargs, include_state, dr_level, dr_design),
                             daemon=True)
             p.start()
             b.close()
@@ -428,6 +431,8 @@ def main():
     args.minibatch_size = args.batch_size // args.num_minibatches
     args.num_iterations = args.total_timesteps // args.batch_size
     dr_tag = f"__l{args.dr_level}" if args.dr_level else ""
+    if args.dr_design != "legacy":
+        dr_tag += f"__{args.dr_design}"
     run_name = args.exp_name or f"{args.env_id}__{args.encoder}{dr_tag}__seed{args.seed}__{int(time.time())}"
     os.makedirs(f"runs/{run_name}", exist_ok=True)
 
@@ -443,6 +448,7 @@ def main():
         env_kwargs["control_mode"] = args.control_mode
     print(f"render device: {render} | encoder: {args.encoder} | device: {device}")
     print(f"visual randomization: training L{args.dr_level}, evaluation L0")
+    print(f"randomization design: {args.dr_design}")
 
     eval_envs = ProcVecEnv(args.num_eval_envs, args.env_id, env_kwargs, args.include_state,
                            device, ignore_terminations=True)
@@ -457,7 +463,8 @@ def main():
         return
 
     envs = ProcVecEnv(args.num_envs, args.env_id, env_kwargs, args.include_state, device,
-                      ignore_terminations=not args.partial_reset, dr_level=args.dr_level)
+                      ignore_terminations=not args.partial_reset, dr_level=args.dr_level,
+                      dr_design=args.dr_design)
     agent = Agent(envs.single_observation_space, envs.single_action_space, args.encoder).to(device)
     if args.checkpoint:
         agent.load_state_dict(torch.load(args.checkpoint, map_location=device))

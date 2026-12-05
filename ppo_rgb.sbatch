@@ -13,6 +13,7 @@
 #   STEPS=500000 sbatch ppo_rgb.sbatch                                  (pilot, default)
 #   STEPS=5000000 SEED=1 sbatch --time=06:00:00 ppo_rgb.sbatch          (full run)
 #   DR_LEVEL=1 STEPS=5000000 SEED=1 sbatch --time=06:00:00 ppo_rgb.sbatch  (random colors)
+#   DR_LEVEL=1 NENVS=16 PARTIAL_RESET=false STEPS=5000000 sbatch --cpus-per-task=18 --mem=32G --time=04:00:00 ppo_rgb.sbatch
 #   ENCODER=resnet18_frozen STEPS=500000 sbatch ppo_rgb.sbatch
 #   CKPT=runs/<run>/final_ckpt.pt ... sbatch ppo_rgb.sbatch             (continue from weights)
 #   ENT=0.005 STEPS=5000000 SEED=4 sbatch --time=06:00:00 ppo_rgb.sbatch   (entropy bonus)
@@ -39,17 +40,30 @@ LR=${LR:-3e-4}
 ENT=${ENT:-0.0}         # entropy bonus coefficient (exploration)
 NENVS=${NENVS:-8}       # training worker processes; batch = NENVS * 256
 DR_LEVEL=${DR_LEVEL:-0} # 0 fixed, 1 colors, 2 + textures, 3 + lighting
+DR_DESIGN=${DR_DESIGN:-legacy} # nested preserves lower-level appearances
+PARTIAL_RESET=${PARTIAL_RESET:-true} # false lets training episodes continue after success
 CKPT=${CKPT:-}          # optional: continue training from these weights (optimizer restarts)
 EXTRA=()
 TAG=""
 if [ "$DR_LEVEL" != 0 ]; then TAG="_l${DR_LEVEL}"; fi
+if [ "$DR_DESIGN" != legacy ]; then TAG="${TAG}_${DR_DESIGN}"; fi
+case "$PARTIAL_RESET" in
+    true) ;;
+    false)
+        EXTRA+=(--no-partial-reset)
+        TAG="${TAG}_no_partial_reset"
+        ;;
+    *) printf 'PARTIAL_RESET must be true or false.\n' >&2; exit 2 ;;
+esac
 if [ -n "$CKPT" ]; then
     EXTRA+=("--checkpoint=$CKPT")
     TAG="${TAG}_continued"
 fi
 
+printf 'Training: L%s, seed %s, %s environments, partial_reset=%s\n' "$DR_LEVEL" "$SEED" "$NENVS" "$PARTIAL_RESET"
 exec python -u ppo_rgb_cpu.py "${EXTRA[@]}" \
   --encoder="$ENCODER" --seed="$SEED" --total-timesteps="$STEPS" --learning-rate="$LR" --ent-coef="$ENT" \
-  --num-envs="$NENVS" --dr-level="$DR_LEVEL" --num-steps=256 --num-minibatches=8 --update-epochs=4 \
+  --num-envs="$NENVS" --dr-level="$DR_LEVEL" --dr-design="$DR_DESIGN" \
+  --num-steps=256 --num-minibatches=8 --update-epochs=4 \
   --num-eval-envs=8 --eval-freq=25 --num-eval-episodes=16 --num-final-eval-episodes=100 \
   --exp-name="ppo_rgb_${ENCODER}_fixed_lr${LR}_ent${ENT}_n${NENVS}_seed${SEED}_${STEPS}${TAG}"
