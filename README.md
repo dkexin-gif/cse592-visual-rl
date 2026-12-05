@@ -12,7 +12,7 @@ RL-based manipulation? We train PPO on ManiSkill 3 `PickCube-v1` from 128×128 R
 
 ## Setup on Great Lakes
 
-The sbatch files assume the repo lives at `~/cse592` and conda at `~/miniforge3`.
+The setup below uses `~/cse592` for the repo and `~/miniforge3` for Conda.
 
 ```bash
 git clone <this repo> ~/cse592
@@ -51,17 +51,29 @@ All of this is already handled in the sbatch files.
 
 ## Running visual PPO
 
+Submit from the repository root. `ppo_rgb.sbatch` uses the Conda environment from
+the setup above, the workspace environment at `../../maniskill/maniskill` if present,
+or an explicit prefix set with `MANISKILL_ENV`.
+
 ```bash
 # options are environment variables; see the header of ppo_rgb.sbatch
 STEPS=5000000 SEED=1 sbatch --time=06:00:00 ppo_rgb.sbatch
+DR_LEVEL=1 STEPS=5000000 SEED=1 sbatch --time=06:00:00 ppo_rgb.sbatch
 ENCODER=resnet18_frozen STEPS=5000000 SEED=1 sbatch --time=06:00:00 ppo_rgb.sbatch
 ENT=0.005 STEPS=5000000 SEED=4 sbatch --time=06:00:00 ppo_rgb.sbatch                      # entropy bonus
 NENVS=16 STEPS=5000000 SEED=4 sbatch --cpus-per-task=18 --mem=80G --time=06:00:00 ppo_rgb.sbatch
 ```
 
+Set `DR_LEVEL` to `0` for the fixed scene, `1` for colors, `2` for colors and textures,
+or `3` for colors, textures, and lighting. The default is `0`. When calling
+`ppo_rgb_cpu.py` directly, pass `--dr-level=0`, `--dr-level=1`, `--dr-level=2`, or
+`--dr-level=3`. The training workers resample appearance on each episode reset.
+Run names for randomized training include `_l1`, `_l2`, or `_l3`.
+
 Each run writes to `runs/<exp_name>/` (TensorBoard events, `latest_ckpt.pt`, a checkpoint every 1M steps,
 `final_ckpt.pt`) and prints `FINAL EVAL (100 episodes)` at the end of `logs/ppo_rgb_<jobid>.out`.
-Evaluation always uses the same 100 seeds (`eval_seed_base + i`), so all methods see identical initial states.
+Periodic and final evaluations use the fixed L0 scene. Final evaluation uses the same 100 seeds
+(`eval_seed_base + i`), so all methods see identical initial states.
 
 ## Checking visual randomization and evaluating OOD
 
@@ -93,7 +105,7 @@ To avoid editing the same files, each person owns separate files and the two par
 
 **Kexin — training & experiments**: owns `ppo_rgb_cpu.py`, `ppo_rgb.sbatch`, `ppo_state*`
 1. Stabilize the L0 baseline (entropy bonus / 16 envs), choose final hyperparameters and step budget
-2. Plug the randomization wrapper into training (`--dr-level`), launch and track the experiment grid
+2. Launch and track the experiment grid with `--dr-level`
 3. Collect results into `results/*.csv`
 
 **Yuchen — environment, randomization & evaluation**: owns `randomization.py`, `eval_ood.py`, `results/`, figures
@@ -113,8 +125,7 @@ def make_env(env_id: str, env_kwargs: dict, level: int = 0, ood: str | None = No
     Randomization is resampled at every reset. OOD values must never overlap the training ranges."""
 ```
 
-`ppo_rgb_cpu.py`'s worker will call `make_env(...)` instead of `gym.make(...)`, so the rest of the
-training code does not change.
+`ppo_rgb_cpu.py` passes the requested level to `make_env(...)` in each training worker.
 
 ## Git workflow
 

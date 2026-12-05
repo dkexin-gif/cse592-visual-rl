@@ -24,7 +24,7 @@ import subprocess
 import time
 from collections import defaultdict
 from dataclasses import dataclass
-from typing import Optional
+from typing import Literal, Optional
 
 import gymnasium as gym
 import numpy as np
@@ -54,6 +54,8 @@ class Args:
     control_mode: Optional[str] = "pd_joint_delta_pos"
     include_state: bool = True
     """append proprioception (agent state) to the image; keep True for the proposal setup"""
+    dr_level: Literal[0, 1, 2, 3] = 0
+    """training visual randomization: 0 fixed, 1 colors, 2 + textures, 3 + lighting"""
     render_device: str = "auto"
     """'auto' = PCI id of this job's GPU from nvidia-smi"""
 
@@ -130,15 +132,16 @@ def _to_np(obs):
     return {k: v[0].cpu().numpy() for k, v in obs.items()}
 
 
-def worker_main(conn, env_id, env_kwargs, include_state):
+def worker_main(conn, env_id, env_kwargs, include_state, dr_level=0):
     torch.set_num_threads(1)
     patch_pci_parser()
     import mani_skill.envs  # noqa: F401  (registers envs)
     from mani_skill.utils import gym_utils
     from mani_skill.utils.wrappers.flatten import (FlattenActionSpaceWrapper,
                                                    FlattenRGBDObservationWrapper)
+    from randomization import make_env
 
-    env = gym.make(env_id, num_envs=1, **env_kwargs)
+    env = make_env(env_id, env_kwargs, level=dr_level)
     max_steps = gym_utils.find_max_episode_steps_value(env)
     env = FlattenRGBDObservationWrapper(env, rgb=True, depth=False, state=include_state)
     if isinstance(env.action_space, gym.spaces.Dict):
@@ -190,15 +193,16 @@ class ProcVecEnv:
     """N worker processes, each with one CPU-sim env. Mimics the parts of
     ManiSkillVectorEnv that the PPO loop uses. All returned tensors live on `device`."""
 
-    def __init__(self, n, env_id, env_kwargs, include_state, device, ignore_terminations):
+    def __init__(self, n, env_id, env_kwargs, include_state, device, ignore_terminations, dr_level=0):
         self.n, self.device, self.ignore_terminations = n, device, ignore_terminations
         ctx = mp.get_context("spawn")  # never fork a process holding a CUDA context
         self.conns, self.procs = [], []
         for _ in range(n):
             a, b = ctx.Pipe()
-            p = ctx.Process(target=worker_main, args=(b, env_id, env_kwargs, include_state),
+            p = ctx.Process(target=worker_main, args=(b, env_id, env_kwargs, include_state, dr_level),
                             daemon=True)
             p.start()
+            b.close()
             self.conns.append(a)
             self.procs.append(p)
         infos = [c.recv() for c in self.conns]
@@ -418,10 +422,13 @@ def evaluate(agent, eval_envs, num_episodes, seed_base):
 # =============================================================== main
 def main():
     args = tyro.cli(Args)
+    if args.dr_level and args.env_id != "PickCube-v1":
+        raise ValueError("visual randomization supports only PickCube-v1")
     args.batch_size = args.num_envs * args.num_steps
     args.minibatch_size = args.batch_size // args.num_minibatches
     args.num_iterations = args.total_timesteps // args.batch_size
-    run_name = args.exp_name or f"{args.env_id}__{args.encoder}__seed{args.seed}__{int(time.time())}"
+    dr_tag = f"__l{args.dr_level}" if args.dr_level else ""
+    run_name = args.exp_name or f"{args.env_id}__{args.encoder}{dr_tag}__seed{args.seed}__{int(time.time())}"
     os.makedirs(f"runs/{run_name}", exist_ok=True)
 
     random.seed(args.seed)
@@ -435,6 +442,7 @@ def main():
     if args.control_mode is not None:
         env_kwargs["control_mode"] = args.control_mode
     print(f"render device: {render} | encoder: {args.encoder} | device: {device}")
+    print(f"visual randomization: training L{args.dr_level}, evaluation L0")
 
     eval_envs = ProcVecEnv(args.num_eval_envs, args.env_id, env_kwargs, args.include_state,
                            device, ignore_terminations=True)
@@ -449,7 +457,7 @@ def main():
         return
 
     envs = ProcVecEnv(args.num_envs, args.env_id, env_kwargs, args.include_state, device,
-                      ignore_terminations=not args.partial_reset)
+                      ignore_terminations=not args.partial_reset, dr_level=args.dr_level)
     agent = Agent(envs.single_observation_space, envs.single_action_space, args.encoder).to(device)
     if args.checkpoint:
         agent.load_state_dict(torch.load(args.checkpoint, map_location=device))
