@@ -40,7 +40,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("checkpoints", nargs="+", type=Path)
     parser.add_argument("--output", type=Path, required=True)
-    parser.add_argument("--encoder", choices=("nature_cnn", "resnet18_frozen"), default="nature_cnn")
+    parser.add_argument("--encoder", choices=("nature_cnn", "resnet18_frozen", "resnet18_frozen_spatial"), default="nature_cnn")
     parser.add_argument("--conditions", nargs="+", choices=(*training_levels, *shifted_conditions),
                         default=default_conditions)
     parser.add_argument("--dr-design", choices=DR_DESIGNS, default="legacy")

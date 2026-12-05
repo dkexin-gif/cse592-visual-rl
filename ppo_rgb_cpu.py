@@ -320,6 +320,39 @@ class FrozenResNet18(nn.Module):
         return self.fc(z)
 
 
+class FrozenResNet18Spatial(nn.Module):
+    """ImageNet ResNet-18 up to layer3, frozen, without global pooling; trainable 1x1 conv + linear readout."""
+
+    def __init__(self, image_shape, feature_size=256, reduced_channels=32):
+        super().__init__()
+        import torchvision
+        net = torchvision.models.resnet18(weights=torchvision.models.ResNet18_Weights.IMAGENET1K_V1)
+        backbone = nn.Sequential(net.conv1, net.bn1, net.relu, net.maxpool, net.layer1, net.layer2, net.layer3)
+        for p in backbone.parameters():
+            p.requires_grad_(False)
+        self.backbone = backbone.eval()
+        self.register_buffer("mean", torch.tensor([0.485, 0.456, 0.406]).view(1, 3, 1, 1))
+        self.register_buffer("std", torch.tensor([0.229, 0.224, 0.225]).view(1, 3, 1, 1))
+        h, w, _ = image_shape
+        with torch.no_grad():
+            c, fh, fw = self.backbone(torch.zeros(1, 3, h, w)).shape[1:]
+        self.reduce = nn.Sequential(nn.Conv2d(c, reduced_channels, 1), nn.ReLU(), nn.Flatten())
+        self.fc = nn.Sequential(nn.Linear(reduced_channels * fh * fw, feature_size), nn.ReLU())
+        self.out_features = feature_size
+
+    def train(self, mode=True):
+        super().train(mode)
+        self.backbone.eval()
+        return self
+
+    def forward(self, rgb_uint8):
+        x = rgb_uint8.float().permute(0, 3, 1, 2) / 255.0
+        x = (x - self.mean) / self.std
+        with torch.no_grad():
+            z = self.backbone(x)
+        return self.fc(self.reduce(z))
+
+
 class FeatureNet(nn.Module):
     """Image encoder + (optional) state projection, concatenated."""
 
@@ -330,6 +363,8 @@ class FeatureNet(nn.Module):
             self.image_encoder = NatureCNN(img_shape)
         elif encoder == "resnet18_frozen":
             self.image_encoder = FrozenResNet18(img_shape)
+        elif encoder == "resnet18_frozen_spatial":
+            self.image_encoder = FrozenResNet18Spatial(img_shape)
         else:
             raise ValueError(f"unknown encoder {encoder}")
         self.out_features = self.image_encoder.out_features
