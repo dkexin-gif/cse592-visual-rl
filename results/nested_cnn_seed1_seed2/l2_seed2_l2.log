@@ -1,0 +1,13 @@
+/gpfs/accounts/cse592f26_class_root/cse592f26_class/ylyuchen/maniskill/maniskill/lib/python3.11/site-packages/sapien/_vulkan_tricks.py:78: UserWarning: Failed to find Vulkan ICD file. This is probably due to an incorrect or partial installation of the NVIDIA driver. SAPIEN will attempt to provide an ICD file anyway but it may not work.
+  warn(
+ppo_rgb_nature_cnn_fixed_lr3e-4_ent0.0_n16_seed2_5000000_l2_nested_no_partial_reset/ckpt_step1024000.pt l2: 1/100 success_at_end, 1/100 success_once, mean return 14.44
+ppo_rgb_nature_cnn_fixed_lr3e-4_ent0.0_n16_seed2_5000000_l2_nested_no_partial_reset/ckpt_step2048000.pt l2: 0/100 success_at_end, 1/100 success_once, mean return 16.78
+ppo_rgb_nature_cnn_fixed_lr3e-4_ent0.0_n16_seed2_5000000_l2_nested_no_partial_reset/ckpt_step3072000.pt l2: 1/100 success_at_end, 4/100 success_once, mean return 17.97
+ppo_rgb_nature_cnn_fixed_lr3e-4_ent0.0_n16_seed2_5000000_l2_nested_no_partial_reset/ckpt_step4096000.pt l2: 37/100 success_at_end, 47/100 success_once, mean return 23.05
+ppo_rgb_nature_cnn_fixed_lr3e-4_ent0.0_n16_seed2_5000000_l2_nested_no_partial_reset/final_ckpt.pt l2: 62/100 success_at_end, 64/100 success_once, mean return 26.17
+ppo_rgb_nature_cnn_fixed_lr3e-4_ent0.0_n16_seed2_5000000_l2_nested_no_partial_reset_continued/ckpt_step1024000.pt l2: 57/100 success_at_end, 63/100 success_once, mean return 24.53
+ppo_rgb_nature_cnn_fixed_lr3e-4_ent0.0_n16_seed2_5000000_l2_nested_no_partial_reset_continued/ckpt_step2048000.pt l2: 52/100 success_at_end, 56/100 success_once, mean return 23.57
+ppo_rgb_nature_cnn_fixed_lr3e-4_ent0.0_n16_seed2_5000000_l2_nested_no_partial_reset_continued/ckpt_step3072000.pt l2: 68/100 success_at_end, 68/100 success_once, mean return 26.70
+ppo_rgb_nature_cnn_fixed_lr3e-4_ent0.0_n16_seed2_5000000_l2_nested_no_partial_reset_continued/ckpt_step4096000.pt l2: 60/100 success_at_end, 60/100 success_once, mean return 24.36
+ppo_rgb_nature_cnn_fixed_lr3e-4_ent0.0_n16_seed2_5000000_l2_nested_no_partial_reset_continued/final_ckpt.pt l2: 69/100 success_at_end, 71/100 success_once, mean return 26.94
+Wrote results/nested_cnn_seed1_seed2/l2_seed2_l2.csv

@@ -1,0 +1,8 @@
+/gpfs/accounts/cse592f26_class_root/cse592f26_class/ylyuchen/maniskill/maniskill/lib/python3.11/site-packages/sapien/_vulkan_tricks.py:78: UserWarning: Failed to find Vulkan ICD file. This is probably due to an incorrect or partial installation of the NVIDIA driver. SAPIEN will attempt to provide an ICD file anyway but it may not work.
+  warn(
+ppo_rgb_nature_cnn_fixed_lr3e-4_ent0.0_n16_seed1_5000000_l1_nested_no_partial_reset_continued/final_ckpt.pt unseen_color: 51/100 success_at_end, 53/100 success_once, mean return 23.16
+ppo_rgb_nature_cnn_fixed_lr3e-4_ent0.0_n16_seed2_5000000_l1_nested_no_partial_reset_continued/final_ckpt.pt unseen_color: 44/100 success_at_end, 44/100 success_once, mean return 19.68
+ppo_rgb_nature_cnn_fixed_lr3e-4_ent0.0_n16_seed1_5000000_l2_nested_no_partial_reset_continued/final_ckpt.pt unseen_color: 43/100 success_at_end, 46/100 success_once, mean return 20.06
+ppo_rgb_nature_cnn_fixed_lr3e-4_ent0.0_n16_seed2_5000000_l2_nested_no_partial_reset_continued/final_ckpt.pt unseen_color: 41/100 success_at_end, 44/100 success_once, mean return 19.67
+ppo_rgb_nature_cnn_fixed_lr3e-4_ent0.0_n16_seed1_5000000_l3_nested_no_partial_reset_continued/final_ckpt.pt unseen_color: 56/100 success_at_end, 58/100 success_once, mean return 24.63
+Wrote results/nested_cnn_seed1_seed2/finals_unseen_color.csv

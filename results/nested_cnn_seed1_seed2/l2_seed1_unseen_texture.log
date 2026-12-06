@@ -1,0 +1,12 @@
+/gpfs/accounts/cse592f26_class_root/cse592f26_class/ylyuchen/maniskill/maniskill/lib/python3.11/site-packages/sapien/_vulkan_tricks.py:78: UserWarning: Failed to find Vulkan ICD file. This is probably due to an incorrect or partial installation of the NVIDIA driver. SAPIEN will attempt to provide an ICD file anyway but it may not work.
+  warn(
+ppo_rgb_nature_cnn_fixed_lr3e-4_ent0.0_n16_seed1_5000000_l2_nested_no_partial_reset/ckpt_step1024000.pt unseen_texture: 0/100 success_at_end, 0/100 success_once, mean return 7.70
+ppo_rgb_nature_cnn_fixed_lr3e-4_ent0.0_n16_seed1_5000000_l2_nested_no_partial_reset/ckpt_step2048000.pt unseen_texture: 0/100 success_at_end, 1/100 success_once, mean return 9.61
+ppo_rgb_nature_cnn_fixed_lr3e-4_ent0.0_n16_seed1_5000000_l2_nested_no_partial_reset/ckpt_step3072000.pt unseen_texture: 0/100 success_at_end, 0/100 success_once, mean return 12.91
+ppo_rgb_nature_cnn_fixed_lr3e-4_ent0.0_n16_seed1_5000000_l2_nested_no_partial_reset/ckpt_step4096000.pt unseen_texture: 0/100 success_at_end, 0/100 success_once, mean return 15.10
+ppo_rgb_nature_cnn_fixed_lr3e-4_ent0.0_n16_seed1_5000000_l2_nested_no_partial_reset/final_ckpt.pt unseen_texture: 0/100 success_at_end, 0/100 success_once, mean return 12.35
+ppo_rgb_nature_cnn_fixed_lr3e-4_ent0.0_n16_seed1_5000000_l2_nested_no_partial_reset_continued/ckpt_step1024000.pt unseen_texture: 3/100 success_at_end, 8/100 success_once, mean return 16.50
+ppo_rgb_nature_cnn_fixed_lr3e-4_ent0.0_n16_seed1_5000000_l2_nested_no_partial_reset_continued/ckpt_step2048000.pt unseen_texture: 24/100 success_at_end, 30/100 success_once, mean return 16.43
+ppo_rgb_nature_cnn_fixed_lr3e-4_ent0.0_n16_seed1_5000000_l2_nested_no_partial_reset_continued/ckpt_step3072000.pt unseen_texture: 11/100 success_at_end, 12/100 success_once, mean return 10.79
+ppo_rgb_nature_cnn_fixed_lr3e-4_ent0.0_n16_seed1_5000000_l2_nested_no_partial_reset_continued/ckpt_step4096000.pt unseen_texture: 68/100 success_at_end, 69/100 success_once, mean return 27.28
+Wrote results/nested_cnn_seed1_seed2/l2_seed1_unseen_texture.csv

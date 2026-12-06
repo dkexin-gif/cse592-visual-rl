@@ -1,0 +1,12 @@
+/gpfs/accounts/cse592f26_class_root/cse592f26_class/ylyuchen/maniskill/maniskill/lib/python3.11/site-packages/sapien/_vulkan_tricks.py:78: UserWarning: Failed to find Vulkan ICD file. This is probably due to an incorrect or partial installation of the NVIDIA driver. SAPIEN will attempt to provide an ICD file anyway but it may not work.
+  warn(
+ppo_rgb_nature_cnn_fixed_lr3e-4_ent0.0_n16_seed1_5000000_l3_nested_no_partial_reset/ckpt_step1024000.pt distractors: 0/100 success_at_end, 0/100 success_once, mean return 8.08
+ppo_rgb_nature_cnn_fixed_lr3e-4_ent0.0_n16_seed1_5000000_l3_nested_no_partial_reset/ckpt_step2048000.pt distractors: 0/100 success_at_end, 0/100 success_once, mean return 9.78
+ppo_rgb_nature_cnn_fixed_lr3e-4_ent0.0_n16_seed1_5000000_l3_nested_no_partial_reset/ckpt_step3072000.pt distractors: 0/100 success_at_end, 0/100 success_once, mean return 11.62
+ppo_rgb_nature_cnn_fixed_lr3e-4_ent0.0_n16_seed1_5000000_l3_nested_no_partial_reset/ckpt_step4096000.pt distractors: 0/100 success_at_end, 0/100 success_once, mean return 11.95
+ppo_rgb_nature_cnn_fixed_lr3e-4_ent0.0_n16_seed1_5000000_l3_nested_no_partial_reset/final_ckpt.pt distractors: 0/100 success_at_end, 0/100 success_once, mean return 14.19
+ppo_rgb_nature_cnn_fixed_lr3e-4_ent0.0_n16_seed1_5000000_l3_nested_no_partial_reset_continued/ckpt_step1024000.pt distractors: 0/100 success_at_end, 0/100 success_once, mean return 19.41
+ppo_rgb_nature_cnn_fixed_lr3e-4_ent0.0_n16_seed1_5000000_l3_nested_no_partial_reset_continued/ckpt_step2048000.pt distractors: 0/100 success_at_end, 0/100 success_once, mean return 16.86
+ppo_rgb_nature_cnn_fixed_lr3e-4_ent0.0_n16_seed1_5000000_l3_nested_no_partial_reset_continued/ckpt_step3072000.pt distractors: 2/100 success_at_end, 2/100 success_once, mean return 15.61
+ppo_rgb_nature_cnn_fixed_lr3e-4_ent0.0_n16_seed1_5000000_l3_nested_no_partial_reset_continued/ckpt_step4096000.pt distractors: 58/100 success_at_end, 69/100 success_once, mean return 26.45
+Wrote results/nested_cnn_seed1_seed2/l3_seed1_distractors.csv

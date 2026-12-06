@@ -1,0 +1,12 @@
+/gpfs/accounts/cse592f26_class_root/cse592f26_class/ylyuchen/maniskill/maniskill/lib/python3.11/site-packages/sapien/_vulkan_tricks.py:78: UserWarning: Failed to find Vulkan ICD file. This is probably due to an incorrect or partial installation of the NVIDIA driver. SAPIEN will attempt to provide an ICD file anyway but it may not work.
+  warn(
+ppo_rgb_nature_cnn_fixed_lr3e-4_ent0.0_n16_seed1_5000000_l1_nested_no_partial_reset/ckpt_step1024000.pt unseen_color: 0/100 success_at_end, 0/100 success_once, mean return 14.40
+ppo_rgb_nature_cnn_fixed_lr3e-4_ent0.0_n16_seed1_5000000_l1_nested_no_partial_reset/ckpt_step2048000.pt unseen_color: 1/100 success_at_end, 1/100 success_once, mean return 17.20
+ppo_rgb_nature_cnn_fixed_lr3e-4_ent0.0_n16_seed1_5000000_l1_nested_no_partial_reset/ckpt_step3072000.pt unseen_color: 18/100 success_at_end, 22/100 success_once, mean return 16.87
+ppo_rgb_nature_cnn_fixed_lr3e-4_ent0.0_n16_seed1_5000000_l1_nested_no_partial_reset/ckpt_step4096000.pt unseen_color: 47/100 success_at_end, 48/100 success_once, mean return 22.80
+ppo_rgb_nature_cnn_fixed_lr3e-4_ent0.0_n16_seed1_5000000_l1_nested_no_partial_reset/final_ckpt.pt unseen_color: 50/100 success_at_end, 52/100 success_once, mean return 22.91
+ppo_rgb_nature_cnn_fixed_lr3e-4_ent0.0_n16_seed1_5000000_l1_nested_no_partial_reset_continued/ckpt_step1024000.pt unseen_color: 50/100 success_at_end, 50/100 success_once, mean return 22.82
+ppo_rgb_nature_cnn_fixed_lr3e-4_ent0.0_n16_seed1_5000000_l1_nested_no_partial_reset_continued/ckpt_step2048000.pt unseen_color: 43/100 success_at_end, 44/100 success_once, mean return 19.99
+ppo_rgb_nature_cnn_fixed_lr3e-4_ent0.0_n16_seed1_5000000_l1_nested_no_partial_reset_continued/ckpt_step3072000.pt unseen_color: 46/100 success_at_end, 46/100 success_once, mean return 20.67
+ppo_rgb_nature_cnn_fixed_lr3e-4_ent0.0_n16_seed1_5000000_l1_nested_no_partial_reset_continued/ckpt_step4096000.pt unseen_color: 49/100 success_at_end, 50/100 success_once, mean return 21.50
+Wrote results/nested_cnn_seed1_seed2/l1_seed1_unseen_color.csv

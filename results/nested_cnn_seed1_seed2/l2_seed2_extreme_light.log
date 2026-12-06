@@ -1,0 +1,12 @@
+/gpfs/accounts/cse592f26_class_root/cse592f26_class/ylyuchen/maniskill/maniskill/lib/python3.11/site-packages/sapien/_vulkan_tricks.py:78: UserWarning: Failed to find Vulkan ICD file. This is probably due to an incorrect or partial installation of the NVIDIA driver. SAPIEN will attempt to provide an ICD file anyway but it may not work.
+  warn(
+ppo_rgb_nature_cnn_fixed_lr3e-4_ent0.0_n16_seed2_5000000_l2_nested_no_partial_reset/ckpt_step1024000.pt extreme_light: 0/100 success_at_end, 0/100 success_once, mean return 12.45
+ppo_rgb_nature_cnn_fixed_lr3e-4_ent0.0_n16_seed2_5000000_l2_nested_no_partial_reset/ckpt_step2048000.pt extreme_light: 0/100 success_at_end, 0/100 success_once, mean return 13.56
+ppo_rgb_nature_cnn_fixed_lr3e-4_ent0.0_n16_seed2_5000000_l2_nested_no_partial_reset/ckpt_step3072000.pt extreme_light: 1/100 success_at_end, 3/100 success_once, mean return 14.59
+ppo_rgb_nature_cnn_fixed_lr3e-4_ent0.0_n16_seed2_5000000_l2_nested_no_partial_reset/ckpt_step4096000.pt extreme_light: 18/100 success_at_end, 26/100 success_once, mean return 15.66
+ppo_rgb_nature_cnn_fixed_lr3e-4_ent0.0_n16_seed2_5000000_l2_nested_no_partial_reset/final_ckpt.pt extreme_light: 32/100 success_at_end, 36/100 success_once, mean return 16.22
+ppo_rgb_nature_cnn_fixed_lr3e-4_ent0.0_n16_seed2_5000000_l2_nested_no_partial_reset_continued/ckpt_step1024000.pt extreme_light: 22/100 success_at_end, 26/100 success_once, mean return 13.51
+ppo_rgb_nature_cnn_fixed_lr3e-4_ent0.0_n16_seed2_5000000_l2_nested_no_partial_reset_continued/ckpt_step2048000.pt extreme_light: 44/100 success_at_end, 46/100 success_once, mean return 21.64
+ppo_rgb_nature_cnn_fixed_lr3e-4_ent0.0_n16_seed2_5000000_l2_nested_no_partial_reset_continued/ckpt_step3072000.pt extreme_light: 41/100 success_at_end, 41/100 success_once, mean return 17.71
+ppo_rgb_nature_cnn_fixed_lr3e-4_ent0.0_n16_seed2_5000000_l2_nested_no_partial_reset_continued/ckpt_step4096000.pt extreme_light: 27/100 success_at_end, 28/100 success_once, mean return 14.80
+Wrote results/nested_cnn_seed1_seed2/l2_seed2_extreme_light.csv
