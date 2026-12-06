@@ -116,6 +116,41 @@ checkpoint and condition. It runs 100 deterministic episodes per condition with 
 reset seeds for L0 and the four OOD conditions. Each OOD condition changes one visual
 factor relative to L0. Use `--encoder resnet18_frozen` for ResNet checkpoints.
 
+### Canonical, Diverse, and Compositional OOD
+
+The final-checkpoint benchmark reuses the four Canonical OOD results. Diverse OOD
+adds three shifts on the same 16 L1 cube/table color pairs and reuses Canonical
+`unseen_color`. The matched `l1_color_reference` condition uses those colors
+with original textures and light and no distractors. Compositional OOD evaluates
+`comp_color_texture`, `comp_color_light`, `comp_texture_light`,
+`comp_color_light_texture`, and `comp_all`. For a given seed, the last two
+conditions share the initial task state and all appearance choices except distractors.
+
+Submit from the repository root. The arrays evaluate only the three L1–L3
+10M `final_ckpt.pt` files for the selected encoder and training seed. Set
+`RESNET_ACCOUNT` to the Slurm account available in the checkout that holds the
+ResNet weights.
+
+```bash
+mkdir -p logs
+sbatch --account=si650f26_class eval_final_ood.sbatch cnn1
+sbatch --account=si650f26_class eval_final_ood.sbatch cnn2
+sbatch --account="$RESNET_ACCOUNT" eval_final_ood.sbatch resnet1
+```
+
+Each array task writes two CSVs in `results/ood_suites/`, one summary and one
+`.episodes.csv` file with the scene and outcome for each seed. Copy both sets of
+ResNet CSVs into the same directory as the CNN results. The report is refreshed
+as CSVs arrive. Run `python report_ood_suites.py --require-complete` after all
+jobs finish to check coverage and regenerate the combined report.
+
+For a rendered smoke check, run:
+
+```bash
+sbatch --account=si650f26_class ood.sbatch check_randomization.py \
+  --dr-design nested --ood-suites --output results/ood_suites/scenes.png
+```
+
 ## Results so far
 
 | Method | Steps | Success, 100 ep per seed | Return |

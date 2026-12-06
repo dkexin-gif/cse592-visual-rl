@@ -12,8 +12,10 @@ from mani_skill.envs.tasks.tabletop.pick_cube import PickCubeEnv
 from mani_skill.utils.registration import register_env
 from PIL import Image
 
+from ood_protocol import CANONICAL, NEW_SCENES, l1_color_pair
 
-OOD_CONDITIONS = ("unseen_color", "unseen_texture", "extreme_light", "distractors")
+
+OOD_CONDITIONS = CANONICAL
 COLOR_DIAGNOSTICS = ("unseen_cube_color", "unseen_table_color")
 DR_DESIGNS = ("legacy", "nested")
 
@@ -54,14 +56,16 @@ _RANDOMIZED_PICK_CUBE = "VisualRandomizedPickCube-v1"
 
 def make_env(env_id: str, env_kwargs: dict, level: int = 0, ood: str | None = None,
              *, design: str = "legacy") -> gym.Env:
-    """Create one CPU-physics env. An OOD condition applies one shift to L0."""
+    """Create one CPU-physics training or evaluation environment."""
     if not isinstance(level, Integral) or isinstance(level, bool) or level not in range(4):
         raise ValueError("level must be an integer from 0 to 3")
     if design not in DR_DESIGNS:
         raise ValueError(f"unknown randomization design {design!r}; choose from {DR_DESIGNS}")
-    conditions = (*OOD_CONDITIONS, *COLOR_DIAGNOSTICS)
+    conditions = (*OOD_CONDITIONS, *COLOR_DIAGNOSTICS, *NEW_SCENES)
     if ood is not None and ood not in conditions:
         raise ValueError(f"unknown OOD condition {ood!r}; choose from {conditions}")
+    if ood in NEW_SCENES and design != "nested":
+        raise ValueError(f"{ood} requires design='nested'")
     kwargs = dict(env_kwargs)
     if kwargs.pop("num_envs", 1) != 1:
         raise ValueError("make_env requires num_envs=1")
@@ -167,6 +171,14 @@ class _RandomizedPickCube(PickCubeEnv):
         self._patterns = OOD_TEXTURES if ood == "unseen_texture" else None
         self._light_ranges = OOD_LIGHT if ood == "extreme_light" else None
         self._use_distractors = ood == "distractors"
+        self._eval_scene = NEW_SCENES.get(ood)
+        self._visual_seed = None
+        self.ood_sample = None
+        if self._eval_scene:
+            self._colors = NESTED_TRAIN_COLORS if self._eval_scene.colors == "l1" else NESTED_OOD_COLORS
+            self._patterns = OOD_TEXTURES if self._eval_scene.texture else None
+            self._light_ranges = OOD_LIGHT if self._eval_scene.light else None
+            self._use_distractors = self._eval_scene.distractors
         if ood is None:
             if level >= 1:
                 self._colors = NESTED_TRAIN_COLORS if nested_training else TRAIN_COLORS
@@ -176,9 +188,10 @@ class _RandomizedPickCube(PickCubeEnv):
         super().__init__(**kwargs)
 
     def reset(self, *, seed=None, options=None):
+        self._visual_seed = None if seed is None else np.asarray(seed).item()
         if seed is not None:
             # ManiSkill passes a one-element seed list on construction.
-            self._visual_rng = np.random.default_rng(np.asarray(seed).item())
+            self._visual_rng = np.random.default_rng(self._visual_seed)
         if options is not None and "reset_to_env_states" in options:
             # A cached camera observation predates this reset's appearance.
             state = dict(options["reset_to_env_states"])
@@ -248,23 +261,30 @@ class _RandomizedPickCube(PickCubeEnv):
                 ))
         return bank
 
-    def _randomize_materials(self, colors, textures):
+    def _randomize_materials(self, colors, textures, color_pair=None):
         banks = self._textures
         patterned = bool(self._patterns)
         if self._keep_original_texture and textures.random() < ORIGINAL_APPEARANCE_PROBABILITY:
             banks = self._unpatterned_textures
             patterned = False
+        selected_colors, selected_patterns = [], []
         for surface, (materials, bank, originals) in enumerate(zip(self._materials, banks, self._original_materials)):
             color = None
             color_idx = 0
             if self._colors:
                 palette = self._colors[surface]
-                color_idx = colors.integers(len(palette))
+                color_idx = colors.integers(len(palette)) if color_pair is None else color_pair[surface]
                 color = palette[color_idx]
+            selected_colors.append(color or "original")
             texture = None
+            pattern = None
             if bank is not None:
                 variants = bank[color_idx]
-                texture = variants[textures.integers(len(variants))]
+                texture_idx = textures.integers(len(variants))
+                texture = variants[texture_idx]
+                if patterned:
+                    pattern = f"{self._patterns[texture_idx // 2]}:{(2, 4)[texture_idx % 2]}"
+            selected_patterns.append(pattern)
             texture_applied = False
             for material, (original_color, original_texture) in zip(materials, originals):
                 if self._colors:
@@ -279,6 +299,7 @@ class _RandomizedPickCube(PickCubeEnv):
                 body = self._render_bodies[surface]
                 body.disable()
                 body.enable()
+        return selected_colors, selected_patterns
 
     def _load_lighting(self, options):
         super()._load_lighting(options)
@@ -299,8 +320,13 @@ class _RandomizedPickCube(PickCubeEnv):
         colors, textures, light, distractors = (
             np.random.default_rng(key) for key in np.random.SeedSequence(episode_key).spawn(4)
         )
+        selected_colors, selected_patterns = None, None
         if self._colors or self._patterns:
-            self._randomize_materials(colors, textures)
+            pair = None
+            if self._eval_scene and self._eval_scene.colors == "l1" and self._visual_seed is not None:
+                pair = l1_color_pair(self._visual_seed)
+            selected_colors, selected_patterns = self._randomize_materials(colors, textures, pair)
+        scale = 1.0
         if self._light_ranges:
             if self._keep_original_light and light.random() < ORIGINAL_APPEARANCE_PROBABILITY:
                 scale = 1.0
@@ -309,9 +335,14 @@ class _RandomizedPickCube(PickCubeEnv):
             self.scene.set_ambient_light(self._ambient * scale)
             for component, original_color in self._lights:
                 component.color = original_color * scale
+        positions = []
         if self._use_distractors:
             center_x, center_y = self.cube_spawn_center
             for entity, side, height in zip(self._distractors, (-1, 1), (0.030, 0.026)):
                 x = center_x + distractors.uniform(-0.08, 0.08)
                 y = center_y + side * (self.cube_spawn_half_size + distractors.uniform(0.08, 0.16))
                 entity.pose = sapien.Pose([x, y, height])
+                positions.append([float(x), float(y), height])
+        if self._eval_scene:
+            self.ood_sample = dict(colors=selected_colors, patterns=selected_patterns,
+                                   light=float(scale), distractors=positions)
