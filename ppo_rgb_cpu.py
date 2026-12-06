@@ -134,7 +134,7 @@ def _to_np(obs):
     return {k: v[0].cpu().numpy() for k, v in obs.items()}
 
 
-def worker_main(conn, env_id, env_kwargs, include_state, dr_level=0, dr_design="legacy"):
+def worker_main(conn, env_id, env_kwargs, include_state, dr_level=0, dr_design="legacy", ood=None):
     torch.set_num_threads(1)
     patch_pci_parser()
     import mani_skill.envs  # noqa: F401  (registers envs)
@@ -143,7 +143,7 @@ def worker_main(conn, env_id, env_kwargs, include_state, dr_level=0, dr_design="
                                                    FlattenRGBDObservationWrapper)
     from randomization import make_env
 
-    env = make_env(env_id, env_kwargs, level=dr_level, design=dr_design)
+    env = make_env(env_id, env_kwargs, level=dr_level, design=dr_design, ood=ood)
     max_steps = gym_utils.find_max_episode_steps_value(env)
     env = FlattenRGBDObservationWrapper(env, rgb=True, depth=False, state=include_state)
     if isinstance(env.action_space, gym.spaces.Dict):
@@ -196,14 +196,14 @@ class ProcVecEnv:
     ManiSkillVectorEnv that the PPO loop uses. All returned tensors live on `device`."""
 
     def __init__(self, n, env_id, env_kwargs, include_state, device, ignore_terminations, dr_level=0,
-                 dr_design="legacy"):
+                 dr_design="legacy", ood=None):
         self.n, self.device, self.ignore_terminations = n, device, ignore_terminations
         ctx = mp.get_context("spawn")  # never fork a process holding a CUDA context
         self.conns, self.procs = [], []
         for _ in range(n):
             a, b = ctx.Pipe()
-            p = ctx.Process(target=worker_main, args=(b, env_id, env_kwargs, include_state, dr_level, dr_design),
-                            daemon=True)
+            p = ctx.Process(target=worker_main,
+                            args=(b, env_id, env_kwargs, include_state, dr_level, dr_design, ood), daemon=True)
             p.start()
             b.close()
             self.conns.append(a)
@@ -438,7 +438,7 @@ class DictArray:
 
 # =============================================================== evaluation
 @torch.no_grad()
-def evaluate(agent, eval_envs, num_episodes, seed_base):
+def evaluate(agent, eval_envs, num_episodes, seed_base, single_env_actions=False):
     """Deterministic policy on episodes seeded seed_base + 0 .. num_episodes-1.
     Episodes always run the full horizon; success_at_end is the proposal's success metric."""
     agent.eval()
@@ -448,7 +448,14 @@ def evaluate(agent, eval_envs, num_episodes, seed_base):
         seeds = [seed_base + start + j for j in range(n)]
         obs, _ = eval_envs.reset(seeds=seeds)
         for _ in range(eval_envs.max_episode_steps):
-            obs, _, _, _, infos = eval_envs.step(agent.get_action(obs, deterministic=True))
+            if single_env_actions:
+                actions = torch.cat([
+                    agent.get_action({key: value[i:i + 1] for key, value in obs.items()}, deterministic=True)
+                    for i in range(n)
+                ])
+            else:
+                actions = agent.get_action(obs, deterministic=True)
+            obs, _, _, _, infos = eval_envs.step(actions)
             if "final_info" in infos:
                 mask = infos["_final_info"]
                 for k, v in infos["final_info"]["episode"].items():
