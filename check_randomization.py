@@ -196,9 +196,11 @@ def main():
                     if scene.texture:
                         for color, group, originals in zip(sample["colors"], base._materials, base._original_materials):
                             for material, (_, original) in zip(group, originals):
-                                assert material.base_color_texture is not None and material.base_color_texture != original
+                                texture = material.base_color_texture
+                                assert texture is not None
+                                assert original is None or texture.filename != original.filename
                                 if color != "original":
-                                    pixels = material.base_color_texture.download()[..., :3]
+                                    pixels = texture.download()[..., :3]
                                     expected = np.array(list(bytes.fromhex(color)))
                                     measured = pixels.mean(axis=(0, 1))
                                     np.testing.assert_allclose(measured / measured.sum(), expected / expected.sum(), atol=0.01)
