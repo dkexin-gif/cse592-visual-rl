@@ -1,0 +1,4 @@
+checkpoint,encoder,condition,eval_seed_base,episodes,success_count,success_at_end,success_once,mean_return,dr_design
+runs/ppo_rgb_resnet18_frozen_spatial_fixed_lr3e-4_ent0.0_n16_seed1_5000000_l1_nested_no_partial_reset_continued/final_ckpt.pt,resnet18_frozen_spatial,comp_color_texture,1000000,100,16,0.16,0.17,10.09515366195701,nested
+runs/ppo_rgb_resnet18_frozen_spatial_fixed_lr3e-4_ent0.0_n16_seed1_5000000_l2_nested_no_partial_reset_continued/final_ckpt.pt,resnet18_frozen_spatial,comp_color_texture,1000000,100,21,0.21,0.27,14.189989862907678,nested
+runs/ppo_rgb_resnet18_frozen_spatial_fixed_lr3e-4_ent0.0_n16_seed1_5000000_l3_nested_no_partial_reset_continued/final_ckpt.pt,resnet18_frozen_spatial,comp_color_texture,1000000,100,46,0.46,0.47,20.075929941013456,nested
