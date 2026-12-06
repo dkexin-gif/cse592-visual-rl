@@ -12,7 +12,7 @@ RL-based manipulation? We train PPO on ManiSkill 3 `PickCube-v1` from 128×128 R
 
 ## Setup on Great Lakes
 
-The sbatch files assume the repo lives at `~/cse592` and conda at `~/miniforge3`.
+The setup below uses `~/cse592` for the repo and `~/miniforge3` for Conda.
 
 ```bash
 git clone <this repo> ~/cse592
@@ -46,20 +46,75 @@ All of this is already handled in the sbatch files.
 | `bench_cpu_render.py`, `bench.sbatch` | multi-process CPU-physics/GPU-render throughput benchmark |
 | `ppo_state.py`, `ppo_state.sbatch`, `eval_state.sbatch` | state-based PPO reference (GPU physics, no rendering) |
 | `ppo_rgb_cpu.py`, `ppo_rgb.sbatch` | **visual PPO** (main training script) |
+| `randomization.py` | PickCube visual randomization and held-out conditions |
+| `check_randomization.py`, `eval_ood.py`, `ood.sbatch` | verify sample frames and evaluate checkpoints |
 
 ## Running visual PPO
+
+Submit from the repository root. `ppo_rgb.sbatch` uses the Conda environment from
+the setup above, the workspace environment at `../../maniskill/maniskill` if present,
+or an explicit prefix set with `MANISKILL_ENV`.
 
 ```bash
 # options are environment variables; see the header of ppo_rgb.sbatch
 STEPS=5000000 SEED=1 sbatch --time=06:00:00 ppo_rgb.sbatch
+DR_LEVEL=1 STEPS=5000000 SEED=1 sbatch --time=06:00:00 ppo_rgb.sbatch
+DR_LEVEL=1 NENVS=16 PARTIAL_RESET=false STEPS=5000000 SEED=1 \
+  sbatch --cpus-per-task=18 --mem=32G --time=04:00:00 ppo_rgb.sbatch
 ENCODER=resnet18_frozen STEPS=5000000 SEED=1 sbatch --time=06:00:00 ppo_rgb.sbatch
 ENT=0.005 STEPS=5000000 SEED=4 sbatch --time=06:00:00 ppo_rgb.sbatch                      # entropy bonus
 NENVS=16 STEPS=5000000 SEED=4 sbatch --cpus-per-task=18 --mem=80G --time=06:00:00 ppo_rgb.sbatch
 ```
 
+Set `DR_LEVEL` to `0` for the fixed scene, `1` for colors, `2` for colors and textures,
+or `3` for colors, textures, and lighting. The default is `0`. When calling
+`ppo_rgb_cpu.py` directly, pass `--dr-level=0`, `--dr-level=1`, `--dr-level=2`, or
+`--dr-level=3`. The training workers resample appearance on each episode reset.
+Run names for randomized training include `_l1`, `_l2`, or `_l3`.
+Set `PARTIAL_RESET=false` to keep training episodes running to the time limit after
+success. This passes `--no-partial-reset` and adds `_no_partial_reset` to the run name.
+
+Set `DR_DESIGN=nested` for the nested appearance design, or pass `--dr-design=nested`
+to Python. This adds `_nested` to the job's run name. `DR_DESIGN=legacy` is the
+default used by the original experiments and their continuations.
+
+In the nested design, L1 independently samples four cube colors and four tabletop
+appearances. The cube hues are 0°, 90°, 180°, and 270°, with the original red
+material at 0°. The tabletop options are original wood, light beige gray, neutral
+gray, and dark blue gray. L2 keeps the L1 materials on 25% of resets and samples
+training textures on the other resets. At L3, 25% of resets use the original
+lighting, and the rest sample a light multiplier from 0.75 to 1.25.
+
+```bash
+DR_DESIGN=nested DR_LEVEL=1 NENVS=16 PARTIAL_RESET=false STEPS=5000000 SEED=1 \
+  sbatch --cpus-per-task=18 --mem=32G --time=04:00:00 ppo_rgb.sbatch
+```
+
 Each run writes to `runs/<exp_name>/` (TensorBoard events, `latest_ckpt.pt`, a checkpoint every 1M steps,
 `final_ckpt.pt`) and prints `FINAL EVAL (100 episodes)` at the end of `logs/ppo_rgb_<jobid>.out`.
-Evaluation always uses the same 100 seeds (`eval_seed_base + i`), so all methods see identical initial states.
+Periodic and final evaluations use the fixed L0 scene. Final evaluation uses the same 100 seeds
+(`eval_seed_base + i`), so all methods see identical initial states.
+
+## Checking visual randomization and evaluating OOD
+
+Create `logs/` in the repository, then submit the jobs from that directory on Great Lakes.
+
+```bash
+sbatch ood.sbatch check_randomization.py --output results/randomization_samples.png
+sbatch ood.sbatch eval_ood.py "runs/<exp_name>/final_ckpt.pt" --output results/ood.csv
+```
+
+For the nested design, pass `--dr-design nested` to both commands. The checker
+also renders a grid of all 16 L1 combinations. The held-out cube hues are 45°,
+135°, 225°, and 315° and the held-out tabletop colors are taupe and slate gray.
+Use `--conditions unseen_cube_color unseen_table_color` to test each surface
+separately from the L0 reference. The default OOD suite includes the joint
+`unseen_color` condition.
+
+`eval_ood.py` accepts multiple checkpoints with the same encoder and writes one row per
+checkpoint and condition. It runs 100 deterministic episodes per condition with the same
+reset seeds for L0 and the four OOD conditions. Each OOD condition changes one visual
+factor relative to L0. Use `--encoder resnet18_frozen` for ResNet checkpoints.
 
 ## Results so far
 
@@ -77,7 +132,7 @@ To avoid editing the same files, each person owns separate files and the two par
 
 **Kexin — training & experiments**: owns `ppo_rgb_cpu.py`, `ppo_rgb.sbatch`, `ppo_state*`
 1. Stabilize the L0 baseline (entropy bonus / 16 envs), choose final hyperparameters and step budget
-2. Plug the randomization wrapper into training (`--dr-level`), launch and track the experiment grid
+2. Launch and track the experiment grid with `--dr-level`
 3. Collect results into `results/*.csv`
 
 **Yuchen — environment, randomization & evaluation**: owns `randomization.py`, `eval_ood.py`, `results/`, figures
@@ -90,15 +145,16 @@ To avoid editing the same files, each person owns separate files and the two par
 
 ```python
 # randomization.py
-def make_env(env_id: str, env_kwargs: dict, level: int = 0, ood: str | None = None) -> gym.Env:
+def make_env(env_id: str, env_kwargs: dict, level: int = 0, ood: str | None = None,
+             *, design: str = "legacy") -> gym.Env:
     """Return a single (num_envs=1, CPU sim) ManiSkill env.
     level: 0..3 training randomization level (cumulative).
     ood:   None, or one of "unseen_color", "unseen_texture", "extreme_light", "distractors".
+    design: "legacy" or "nested".
     Randomization is resampled at every reset. OOD values must never overlap the training ranges."""
 ```
 
-`ppo_rgb_cpu.py`'s worker will call `make_env(...)` instead of `gym.make(...)`, so the rest of the
-training code does not change.
+`ppo_rgb_cpu.py` passes the requested level to `make_env(...)` in each training worker.
 
 ## Git workflow
 

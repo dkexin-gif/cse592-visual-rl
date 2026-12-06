@@ -24,7 +24,7 @@ import subprocess
 import time
 from collections import defaultdict
 from dataclasses import dataclass
-from typing import Optional
+from typing import Literal, Optional
 
 import gymnasium as gym
 import numpy as np
@@ -54,6 +54,10 @@ class Args:
     control_mode: Optional[str] = "pd_joint_delta_pos"
     include_state: bool = True
     """append proprioception (agent state) to the image; keep True for the proposal setup"""
+    dr_level: Literal[0, 1, 2, 3] = 0
+    """training visual randomization: 0 fixed, 1 colors, 2 + textures, 3 + lighting"""
+    dr_design: Literal["legacy", "nested"] = "legacy"
+    """nested uses a wider color palette and samples the lower-level appearances"""
     render_device: str = "auto"
     """'auto' = PCI id of this job's GPU from nvidia-smi"""
 
@@ -130,15 +134,16 @@ def _to_np(obs):
     return {k: v[0].cpu().numpy() for k, v in obs.items()}
 
 
-def worker_main(conn, env_id, env_kwargs, include_state):
+def worker_main(conn, env_id, env_kwargs, include_state, dr_level=0, dr_design="legacy", ood=None):
     torch.set_num_threads(1)
     patch_pci_parser()
     import mani_skill.envs  # noqa: F401  (registers envs)
     from mani_skill.utils import gym_utils
     from mani_skill.utils.wrappers.flatten import (FlattenActionSpaceWrapper,
                                                    FlattenRGBDObservationWrapper)
+    from randomization import make_env
 
-    env = gym.make(env_id, num_envs=1, **env_kwargs)
+    env = make_env(env_id, env_kwargs, level=dr_level, design=dr_design, ood=ood)
     max_steps = gym_utils.find_max_episode_steps_value(env)
     env = FlattenRGBDObservationWrapper(env, rgb=True, depth=False, state=include_state)
     if isinstance(env.action_space, gym.spaces.Dict):
@@ -190,15 +195,17 @@ class ProcVecEnv:
     """N worker processes, each with one CPU-sim env. Mimics the parts of
     ManiSkillVectorEnv that the PPO loop uses. All returned tensors live on `device`."""
 
-    def __init__(self, n, env_id, env_kwargs, include_state, device, ignore_terminations):
+    def __init__(self, n, env_id, env_kwargs, include_state, device, ignore_terminations, dr_level=0,
+                 dr_design="legacy", ood=None):
         self.n, self.device, self.ignore_terminations = n, device, ignore_terminations
         ctx = mp.get_context("spawn")  # never fork a process holding a CUDA context
         self.conns, self.procs = [], []
         for _ in range(n):
             a, b = ctx.Pipe()
-            p = ctx.Process(target=worker_main, args=(b, env_id, env_kwargs, include_state),
-                            daemon=True)
+            p = ctx.Process(target=worker_main,
+                            args=(b, env_id, env_kwargs, include_state, dr_level, dr_design, ood), daemon=True)
             p.start()
+            b.close()
             self.conns.append(a)
             self.procs.append(p)
         infos = [c.recv() for c in self.conns]
@@ -313,6 +320,39 @@ class FrozenResNet18(nn.Module):
         return self.fc(z)
 
 
+class FrozenResNet18Spatial(nn.Module):
+    """ImageNet ResNet-18 up to layer3, frozen, without global pooling; trainable 1x1 conv + linear readout."""
+
+    def __init__(self, image_shape, feature_size=256, reduced_channels=32):
+        super().__init__()
+        import torchvision
+        net = torchvision.models.resnet18(weights=torchvision.models.ResNet18_Weights.IMAGENET1K_V1)
+        backbone = nn.Sequential(net.conv1, net.bn1, net.relu, net.maxpool, net.layer1, net.layer2, net.layer3)
+        for p in backbone.parameters():
+            p.requires_grad_(False)
+        self.backbone = backbone.eval()
+        self.register_buffer("mean", torch.tensor([0.485, 0.456, 0.406]).view(1, 3, 1, 1))
+        self.register_buffer("std", torch.tensor([0.229, 0.224, 0.225]).view(1, 3, 1, 1))
+        h, w, _ = image_shape
+        with torch.no_grad():
+            c, fh, fw = self.backbone(torch.zeros(1, 3, h, w)).shape[1:]
+        self.reduce = nn.Sequential(nn.Conv2d(c, reduced_channels, 1), nn.ReLU(), nn.Flatten())
+        self.fc = nn.Sequential(nn.Linear(reduced_channels * fh * fw, feature_size), nn.ReLU())
+        self.out_features = feature_size
+
+    def train(self, mode=True):
+        super().train(mode)
+        self.backbone.eval()
+        return self
+
+    def forward(self, rgb_uint8):
+        x = rgb_uint8.float().permute(0, 3, 1, 2) / 255.0
+        x = (x - self.mean) / self.std
+        with torch.no_grad():
+            z = self.backbone(x)
+        return self.fc(self.reduce(z))
+
+
 class FeatureNet(nn.Module):
     """Image encoder + (optional) state projection, concatenated."""
 
@@ -323,6 +363,8 @@ class FeatureNet(nn.Module):
             self.image_encoder = NatureCNN(img_shape)
         elif encoder == "resnet18_frozen":
             self.image_encoder = FrozenResNet18(img_shape)
+        elif encoder == "resnet18_frozen_spatial":
+            self.image_encoder = FrozenResNet18Spatial(img_shape)
         else:
             raise ValueError(f"unknown encoder {encoder}")
         self.out_features = self.image_encoder.out_features
@@ -396,7 +438,7 @@ class DictArray:
 
 # =============================================================== evaluation
 @torch.no_grad()
-def evaluate(agent, eval_envs, num_episodes, seed_base):
+def evaluate(agent, eval_envs, num_episodes, seed_base, single_env_actions=False):
     """Deterministic policy on episodes seeded seed_base + 0 .. num_episodes-1.
     Episodes always run the full horizon; success_at_end is the proposal's success metric."""
     agent.eval()
@@ -406,7 +448,14 @@ def evaluate(agent, eval_envs, num_episodes, seed_base):
         seeds = [seed_base + start + j for j in range(n)]
         obs, _ = eval_envs.reset(seeds=seeds)
         for _ in range(eval_envs.max_episode_steps):
-            obs, _, _, _, infos = eval_envs.step(agent.get_action(obs, deterministic=True))
+            if single_env_actions:
+                actions = torch.cat([
+                    agent.get_action({key: value[i:i + 1] for key, value in obs.items()}, deterministic=True)
+                    for i in range(n)
+                ])
+            else:
+                actions = agent.get_action(obs, deterministic=True)
+            obs, _, _, _, infos = eval_envs.step(actions)
             if "final_info" in infos:
                 mask = infos["_final_info"]
                 for k, v in infos["final_info"]["episode"].items():
@@ -418,10 +467,15 @@ def evaluate(agent, eval_envs, num_episodes, seed_base):
 # =============================================================== main
 def main():
     args = tyro.cli(Args)
+    if args.dr_level and args.env_id != "PickCube-v1":
+        raise ValueError("visual randomization supports only PickCube-v1")
     args.batch_size = args.num_envs * args.num_steps
     args.minibatch_size = args.batch_size // args.num_minibatches
     args.num_iterations = args.total_timesteps // args.batch_size
-    run_name = args.exp_name or f"{args.env_id}__{args.encoder}__seed{args.seed}__{int(time.time())}"
+    dr_tag = f"__l{args.dr_level}" if args.dr_level else ""
+    if args.dr_design != "legacy":
+        dr_tag += f"__{args.dr_design}"
+    run_name = args.exp_name or f"{args.env_id}__{args.encoder}{dr_tag}__seed{args.seed}__{int(time.time())}"
     os.makedirs(f"runs/{run_name}", exist_ok=True)
 
     random.seed(args.seed)
@@ -435,6 +489,8 @@ def main():
     if args.control_mode is not None:
         env_kwargs["control_mode"] = args.control_mode
     print(f"render device: {render} | encoder: {args.encoder} | device: {device}")
+    print(f"visual randomization: training L{args.dr_level}, evaluation L0")
+    print(f"randomization design: {args.dr_design}")
 
     eval_envs = ProcVecEnv(args.num_eval_envs, args.env_id, env_kwargs, args.include_state,
                            device, ignore_terminations=True)
@@ -449,7 +505,8 @@ def main():
         return
 
     envs = ProcVecEnv(args.num_envs, args.env_id, env_kwargs, args.include_state, device,
-                      ignore_terminations=not args.partial_reset)
+                      ignore_terminations=not args.partial_reset, dr_level=args.dr_level,
+                      dr_design=args.dr_design)
     agent = Agent(envs.single_observation_space, envs.single_action_space, args.encoder).to(device)
     if args.checkpoint:
         agent.load_state_dict(torch.load(args.checkpoint, map_location=device))
