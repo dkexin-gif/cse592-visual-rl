@@ -16,7 +16,9 @@ case "${1:-}" in
     cnn2) encoder=nature_cnn; seed=2 ;;
     cnn3) encoder=nature_cnn; seed=3 ;;
     resnet1) encoder=resnet18_frozen_spatial; seed=1 ;;
-    *) printf 'Usage: sbatch --account=ACCOUNT eval_final_ood.sbatch {cnn1|cnn2|cnn3|resnet1}\n' >&2; exit 2 ;;
+    resnet2) encoder=resnet18_frozen_spatial; seed=2 ;;
+    resnet3) encoder=resnet18_frozen_spatial; seed=3 ;;
+    *) printf 'Usage: sbatch --account=ACCOUNT eval_final_ood.sbatch {cnn1|cnn2|cnn3|resnet1|resnet2|resnet3}\n' >&2; exit 2 ;;
 esac
 group=$1
 config=$(python -c '
@@ -25,7 +27,7 @@ from ood_protocol import CANONICAL, EPISODES, NEW_SCENES, SEED_BASE
 
 group, index = sys.argv[1:]
 conditions = tuple(NEW_SCENES)
-if group == "cnn3":
+if group in ("cnn3", "resnet2", "resnet3"):
     conditions = ("l0", *CANONICAL, *conditions)
 if not index.isdecimal() or int(index) >= len(conditions):
     raise SystemExit(f"Expected a Slurm array index from 0 through {len(conditions) - 1}")

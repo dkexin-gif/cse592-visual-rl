@@ -14,7 +14,8 @@ from ood_protocol import CANONICAL, COMPOSITIONAL, DIVERSE, EPISODES, L1_REFEREN
 RESULTS = Path(__file__).resolve().parent / "results"
 OUTPUT = RESULTS / "ood_suites"
 MODELS = tuple((encoder, seed, level) for encoder, seed in (
-    ("nature_cnn", 1), ("resnet18_frozen_spatial", 1), ("nature_cnn", 2), ("nature_cnn", 3)
+    ("nature_cnn", 1), ("nature_cnn", 2), ("nature_cnn", 3),
+    ("resnet18_frozen_spatial", 1), ("resnet18_frozen_spatial", 2), ("resnet18_frozen_spatial", 3)
 ) for level in range(1, 4))
 RUN = re.compile(r"ppo_rgb_(.+)_fixed_lr3e-4_ent0\.0_n16_seed([123])_5000000_l([123])_nested_no_partial_reset_continued")
 CONDITIONS = ("l0", *CANONICAL, *NEW_SCENES)
@@ -113,8 +114,8 @@ def mean(counts):
     return f"{100 * sum(counts) / (len(counts) * EPISODES):.2f}%"
 
 
-def cnn_seed_statistics(counts, level, conditions):
-    per_seed = [[counts.get((("nature_cnn", seed, level), c)) for c in conditions] for seed in (1, 2, 3)]
+def cnn_seed_statistics(counts, level, conditions, encoder="nature_cnn"):
+    per_seed = [[counts.get(((encoder, seed, level), c)) for c in conditions] for seed in (1, 2, 3)]
     if any(count is None for values in per_seed for count in values):
         return "—"
     scores = [100 * average(values) / EPISODES for values in per_seed]
@@ -153,12 +154,13 @@ def main():
             baseline = [rate(counts.get((model, control)))] if control else []
             rows.append([*model_columns(model), *baseline, *(rate(value) for value in values), mean(values)])
         lines += table(title, (*header, *labels), rows)
-    lines += table("CNN 三个训练 seed 的均值与样本标准差",
-                   ("Level", "L0", "Canonical OOD", "Diverse OOD", "Compositional OOD"), [
-        [f"L{level}", *(cnn_seed_statistics(counts, level, conditions)
-                        for conditions in (("l0",), CANONICAL, DIVERSE, COMPOSITIONAL))]
-        for level in range(1, 4)
-    ])
+    for encoder, name in (("nature_cnn", "CNN"), ("resnet18_frozen_spatial", "ResNet-18 spatial")):
+        lines += table(f"{name} 三个训练 seed 的均值与样本标准差",
+                       ("Level", "L0", "Canonical OOD", "Diverse OOD", "Compositional OOD"), [
+            [f"L{level}", *(cnn_seed_statistics(counts, level, conditions, encoder)
+                            for conditions in (("l0",), CANONICAL, DIVERSE, COMPOSITIONAL))]
+            for level in range(1, 4)
+        ])
     lines += ["配对下降以百分点表示，正值表示加入扰动后成功率下降。", ""]
     lines += table("配对成功率变化", (*header, "未见纹理", "极端光照", "干扰物", "三因素 → All OOD"), [
         [*model_columns(model), *(paired_drop(episodes, model, L1_REFERENCE, c) for c in DIVERSE[1:]),
