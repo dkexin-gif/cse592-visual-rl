@@ -5,6 +5,7 @@ import csv
 import json
 import re
 from pathlib import Path
+from statistics import mean as average, stdev
 from tempfile import NamedTemporaryFile
 
 from ood_protocol import CANONICAL, COMPOSITIONAL, DIVERSE, EPISODES, L1_REFERENCE, NEW_SCENES, SEED_BASE
@@ -13,9 +14,10 @@ from ood_protocol import CANONICAL, COMPOSITIONAL, DIVERSE, EPISODES, L1_REFEREN
 RESULTS = Path(__file__).resolve().parent / "results"
 OUTPUT = RESULTS / "ood_suites"
 MODELS = tuple((encoder, seed, level) for encoder, seed in (
-    ("nature_cnn", 1), ("resnet18_frozen_spatial", 1), ("nature_cnn", 2)
+    ("nature_cnn", 1), ("resnet18_frozen_spatial", 1), ("nature_cnn", 2), ("nature_cnn", 3)
 ) for level in range(1, 4))
-RUN = re.compile(r"ppo_rgb_(.+)_fixed_lr3e-4_ent0\.0_n16_seed([12])_5000000_l([123])_nested_no_partial_reset_continued")
+RUN = re.compile(r"ppo_rgb_(.+)_fixed_lr3e-4_ent0\.0_n16_seed([123])_5000000_l([123])_nested_no_partial_reset_continued")
+CONDITIONS = ("l0", *CANONICAL, *NEW_SCENES)
 
 
 def model_key(row):
@@ -41,7 +43,7 @@ def load_results():
             for row in csv.DictReader(source):
                 model = model_key(row)
                 condition = row["condition"]
-                if model not in MODELS or condition not in ("l0", *CANONICAL, *NEW_SCENES):
+                if model not in MODELS or condition not in CONDITIONS:
                     continue
                 if (row["dr_design"], int(row["episodes"]), int(row["eval_seed_base"])) != ("nested", EPISODES, SEED_BASE):
                     raise ValueError(f"Unexpected evaluation protocol in {path}")
@@ -59,7 +61,7 @@ def load_results():
                 condition = row["condition"]
                 seed = int(row["seed"])
                 success = int(row["success_at_end"])
-                if (model not in MODELS or condition not in NEW_SCENES or row["dr_design"] != "nested"
+                if (model not in MODELS or condition not in CONDITIONS or row["dr_design"] != "nested"
                         or not SEED_BASE <= seed < SEED_BASE + EPISODES or success not in (0, 1)):
                     raise ValueError(f"Invalid episode in {path}")
                 by_seed = episodes.setdefault((model, condition), {})
@@ -111,12 +113,21 @@ def mean(counts):
     return f"{100 * sum(counts) / (len(counts) * EPISODES):.2f}%"
 
 
+def cnn_seed_statistics(counts, level, conditions):
+    per_seed = [[counts.get((("nature_cnn", seed, level), c)) for c in conditions] for seed in (1, 2, 3)]
+    if any(count is None for values in per_seed for count in values):
+        return "—"
+    scores = [100 * average(values) / EPISODES for values in per_seed]
+    return f"{average(scores):.2f}% ± {stdev(scores):.2f} pp"
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--require-complete", action="store_true")
     args = parser.parse_args()
     counts, episodes = load_results()
-    expected = {(model, condition) for model in MODELS for condition in NEW_SCENES}
+    expected = {(model, condition) for model in MODELS
+                for condition in (CONDITIONS if model[1] == 3 else NEW_SCENES)}
     completed = len(expected.intersection(episodes))
     if args.require_complete and (completed != len(expected) or any(
             (model, condition) not in counts for model in MODELS for condition in ("l0", *CANONICAL))):
@@ -142,6 +153,12 @@ def main():
             baseline = [rate(counts.get((model, control)))] if control else []
             rows.append([*model_columns(model), *baseline, *(rate(value) for value in values), mean(values)])
         lines += table(title, (*header, *labels), rows)
+    lines += table("CNN 三个训练 seed 的均值与样本标准差",
+                   ("Level", "L0", "Canonical OOD", "Diverse OOD", "Compositional OOD"), [
+        [f"L{level}", *(cnn_seed_statistics(counts, level, conditions)
+                        for conditions in (("l0",), CANONICAL, DIVERSE, COMPOSITIONAL))]
+        for level in range(1, 4)
+    ])
     lines += ["配对下降以百分点表示，正值表示加入扰动后成功率下降。", ""]
     lines += table("配对成功率变化", (*header, "未见纹理", "极端光照", "干扰物", "三因素 → All OOD"), [
         [*model_columns(model), *(paired_drop(episodes, model, L1_REFERENCE, c) for c in DIVERSE[1:]),

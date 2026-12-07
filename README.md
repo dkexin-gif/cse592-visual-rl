@@ -135,6 +135,7 @@ ResNet weights.
 mkdir -p logs
 sbatch --account=si650f26_class eval_final_ood.sbatch cnn1
 sbatch --account=si650f26_class eval_final_ood.sbatch cnn2
+sbatch --account=si650f26_class --array=0-13%1 eval_final_ood.sbatch cnn3
 sbatch --account="$RESNET_ACCOUNT" eval_final_ood.sbatch resnet1
 ```
 
@@ -143,6 +144,8 @@ Each array task writes two CSVs in `results/ood_suites/`, one summary and one
 ResNet CSVs into the same directory as the CNN results. The report is refreshed
 as CSVs arrive. Run `python report_ood_suites.py --require-complete` after all
 jobs finish to check coverage and regenerate the combined report.
+The CNN seed 3 array also evaluates L0 and the four Canonical conditions, so it
+uses 14 array tasks.
 
 For a rendered smoke check, run:
 
