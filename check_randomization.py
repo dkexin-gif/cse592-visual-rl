@@ -1,6 +1,7 @@
 """Verify paired PickCube resets and save a grid of policy camera samples."""
 
 import argparse
+from collections import Counter
 from pathlib import Path
 
 import gymnasium as gym
@@ -8,6 +9,7 @@ import numpy as np
 import torch
 from PIL import Image, ImageDraw
 
+from ood_protocol import DIVERSE, EPISODES, L1_REFERENCE, NEW_SCENES, SEED_BASE, l1_color_pair
 from ppo_rgb_cpu import Args, gpu_pci_device, patch_pci_parser
 from randomization import (
     COLOR_DIAGNOSTICS,
@@ -127,7 +129,10 @@ def main():
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--render-device", default="auto")
     parser.add_argument("--dr-design", choices=DR_DESIGNS, default="legacy")
+    parser.add_argument("--ood-suites", action="store_true", help="Also verify diverse and compositional OOD")
     args = parser.parse_args()
+    if args.ood_suites and args.dr_design != "nested":
+        parser.error("--ood-suites requires --dr-design nested")
     patch_pci_parser()
     torch.set_num_threads(1)
     defaults = Args()
@@ -150,13 +155,21 @@ def main():
     cases += [(condition, 3, condition) for condition in OOD_CONDITIONS]
     if args.dr_design == "nested":
         cases += [(condition, 0, condition) for condition in COLOR_DIAGNOSTICS]
+    if args.ood_suites:
+        cases += [(condition, 0, condition) for condition in NEW_SCENES]
+        counts = Counter(l1_color_pair(seed) for seed in range(SEED_BASE, SEED_BASE + EPISODES))
+        assert len(counts) == 16 and set(counts.values()) == {6, 7}
     frames = {}
+    suite_samples = {}
     l1_colors = {}
     nested_appearances = {}
     palette_output = args.output.with_name(f"{args.output.stem}_palette.png")
     for label, level, ood in cases:
         env = make_env(defaults.env_id, kwargs, level=level, ood=ood, design=args.dr_design)
-        patterned_nested = args.dr_design == "nested" and label in ("l2", "l3", "unseen_texture")
+        scene = NEW_SCENES.get(label)
+        patterned_nested = args.dr_design == "nested" and (
+            label in ("l2", "l3", "unseen_texture") or (scene is not None and scene.texture)
+        )
         try:
             frames[label] = []
             for seed, (ref_frame, ref_state, ref_trajectory) in zip(seeds, reference):
@@ -169,6 +182,29 @@ def main():
                 if label == "l0" or args.dr_design == "legacy" or ood is not None:
                     assert np.array_equal(frame, ref_frame) == (label == "l0"), (label, seed)
                 obs, _ = env.reset(seed=seed)
+                if scene:
+                    base = env.unwrapped
+                    sample = base.ood_sample
+                    assert sample["colors"] and all(
+                        color in tuple(value or "original" for value in palette)
+                        for color, palette in zip(sample["colors"], base._colors)
+                    )
+                    assert (all(p is not None for p in sample["patterns"])) == scene.texture
+                    assert (any(lo <= sample["light"] <= hi for lo, hi in OOD_LIGHT)
+                            if scene.light else sample["light"] == 1.0)
+                    assert len(sample["distractors"]) == (2 if scene.distractors else 0)
+                    if scene.texture:
+                        for color, group, originals in zip(sample["colors"], base._materials, base._original_materials):
+                            for material, (_, original) in zip(group, originals):
+                                texture = material.base_color_texture
+                                assert texture is not None
+                                assert original is None or texture.filename != original.filename
+                                if color != "original":
+                                    pixels = texture.download()[..., :3]
+                                    expected = np.array(list(bytes.fromhex(color)))
+                                    measured = pixels.mean(axis=(0, 1))
+                                    np.testing.assert_allclose(measured / measured.sum(), expected / expected.sum(), atol=0.01)
+                    suite_samples[label, seed] = sample
                 if original_appearance is not None:
                     assert appearance(env.unwrapped) == original_appearance, (label, seed, original_appearance,
                                                                              appearance(env.unwrapped))
@@ -218,6 +254,18 @@ def main():
     for more, less in (("l2", "l1"), ("l3", "l2")):
         if args.dr_design == "legacy":
             assert all(not np.array_equal(a, b) for a, b in zip(frames[more], frames[less])), (more, less)
+    if args.ood_suites:
+        for seed in seeds:
+            reference_colors = suite_samples[L1_REFERENCE, seed]["colors"]
+            expected_colors = [palette[index] or "original"
+                               for palette, index in zip(NESTED_TRAIN_COLORS, l1_color_pair(seed))]
+            assert reference_colors == expected_colors
+            for condition in (*DIVERSE[1:], "comp_texture_light"):
+                assert suite_samples[condition, seed]["colors"] == reference_colors
+            triple = suite_samples["comp_color_light_texture", seed]
+            all_ood = suite_samples["comp_all", seed]
+            assert triple == {**all_ood, "distractors": []}
+        print("Diverse palette and compositional seed matching passed", flush=True)
     save_grid(args.output, seeds, frames)
     print(f"Wrote {args.output}")
 
