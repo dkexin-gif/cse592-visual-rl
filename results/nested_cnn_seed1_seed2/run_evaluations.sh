@@ -64,6 +64,29 @@ case "$1" in
             evaluate "l${level}_seed${seed}" "$condition" "${checkpoints[@]}"
         done
         ;;
+    l0_finals)
+        checkpoints=()
+        for level in 1 2 3; do
+            for seed in 1 2; do
+                checkpoints+=("$(run_path "$level" "$seed")_continued/final_ckpt.pt")
+            done
+        done
+        evaluate finals l0 "${checkpoints[@]}"
+        flock logs/nested_cnn_report.lock python "$output/make_report.py"
+        ;;
+    l0_sweep)
+        index=${SLURM_ARRAY_TASK_ID:?}
+        level=$((index / 2 + 1))
+        seed=$((index % 2 + 1))
+        initial=$(run_path "$level" "$seed")
+        continued=${initial}_continued
+        checkpoints=("$initial/final_ckpt.pt")
+        for steps in 1024000 2048000 3072000 4096000; do
+            checkpoints+=("$initial/ckpt_step$steps.pt" "$continued/ckpt_step$steps.pt")
+        done
+        evaluate "l${level}_seed${seed}" l0 "${checkpoints[@]}"
+        flock logs/nested_cnn_report.lock python "$output/make_report.py"
+        ;;
     validate)
         validation=$output/validation
         mkdir -p "$validation"
@@ -94,5 +117,5 @@ for row in parallel:
 Path(sys.argv[2]).write_text("Five workers matched serial success counts and mean return within 0.01.\n")
 PY
         ;;
-    *) printf 'Expected finals, sweep, or validate.\n' >&2; exit 2 ;;
+    *) printf 'Expected finals, sweep, l0_finals, l0_sweep, or validate.\n' >&2; exit 2 ;;
 esac

@@ -8,6 +8,7 @@ from pathlib import Path
 OUTPUT = Path(__file__).resolve().parent
 OOD = ("unseen_color", "unseen_texture", "extreme_light", "distractors")
 OOD_LABELS = ("未见颜色", "未见纹理", "极端光照", "干扰物")
+FINAL_HEADERS = ("训练级别", "训练 seed", "L0 结束成功", *OOD_LABELS, "OOD 均值")
 STAGE_END = 4_997_120
 SAVED_STEPS = (1_024_000, 2_048_000, 3_072_000, 4_096_000)
 
@@ -82,24 +83,26 @@ def main():
             condition = f"l{level}"
             group_rows = []
             for step, label, checkpoint in checkpoint_paths(level, seed):
-                keys = [(checkpoint, c) for c in (condition, *OOD)]
+                keys = [(checkpoint, c) for c in (condition, "l0", *OOD)]
                 expected.update(keys)
                 missing.extend(key for key in keys if key not in data)
-                own, *shifted = [data.get(key) for key in keys]
+                own, l0, *shifted = [data.get(key) for key in keys]
+                l0_success = metric(l0, "success_at_end")
                 ood = ood_cells(shifted)
                 group_rows.append([
                     f"{step:,}{label}",
                     metric(own, "success_at_end"),
                     metric(own, "success_once"),
                     metric(own, "mean_return", scale=1, digits=2, suffix=""),
+                    l0_success,
                     *ood,
                 ])
                 if step == 2 * STAGE_END:
-                    final_rows.append([f"L{level}", str(seed), *ood])
+                    final_rows.append([f"L{level}", str(seed), l0_success, *ood])
             sections.extend(["", f"## L{level} · seed {seed}", ""])
             sections.extend(markdown_table(
                 ("累计步数", f"L{level} 结束成功", f"L{level} 曾成功", f"L{level} 平均回报",
-                 *OOD_LABELS, "OOD 均值"),
+                 "L0 结束成功", *OOD_LABELS, "OOD 均值"),
                 group_rows,
             ))
     if missing and args.require_complete:
@@ -108,8 +111,8 @@ def main():
     lines = [
         "# Nested CNN 确定性评估",
         "",
-        "每组使用对应的 L1、L2 或 L3 场景及四种 OOD 场景。每个 checkpoint 在每个场景使用"
-        "相同的 100 个评估 seed（1,000,000–1,000,099）。OOD 各列为结束时成功率，均值对四类等权。",
+        "每组评估对应的 L1、L2 或 L3 场景、固定 L0 场景及四种 OOD 场景。每个 checkpoint 在每个场景使用"
+        "相同的 100 个评估 seed（1,000,000–1,000,099）。L0 和 OOD 各列为结束时成功率，OOD 均值对四类等权。",
         "累计步数包含首训的 4,997,120 步。表中包括按百万步保存的 checkpoint 和两阶段最终 checkpoint。",
         f"已核对 {len(expected) - len(missing)}/{len(expected)} 个 checkpoint 与场景组合。"
         + ("「—」表示评估尚未写出。" if missing else ""),
@@ -121,16 +124,16 @@ def main():
         )
     lines.extend([
         "",
-        "## 续训最终 checkpoint 的 OOD 成功率",
+        "## 续训最终 checkpoint 的 L0 和 OOD 成功率",
         "",
-        *markdown_table(("训练级别", "训练 seed", *OOD_LABELS, "OOD 均值"), final_rows),
+        *markdown_table(FINAL_HEADERS, final_rows),
         *sections,
     ])
     report = OUTPUT / "report.md"
     temporary = report.with_suffix(".md.tmp")
     temporary.write_text("\n".join(lines) + "\n", encoding="utf-8")
     temporary.replace(report)
-    print("\n".join(markdown_table(("训练级别", "训练 seed", *OOD_LABELS, "OOD 均值"), final_rows)))
+    print("\n".join(markdown_table(FINAL_HEADERS, final_rows)))
     print(f"Verified {len(expected) - len(missing)}/{len(expected)} checkpoint–condition evaluations.")
 
 

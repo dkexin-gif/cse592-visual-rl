@@ -1,0 +1,2 @@
+checkpoint,encoder,condition,eval_seed_base,episodes,success_count,success_at_end,mean_return,dr_design
+runs/ppo_rgb_nature_cnn_fixed_lr3e-4_ent0.0_n16_seed2_5000000_l3_nested_no_partial_reset/final_ckpt.pt,nature_cnn,l3,1000000,100,0,0.0,20.599128021001818,nested
