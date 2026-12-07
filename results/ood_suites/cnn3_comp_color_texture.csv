@@ -1,0 +1,4 @@
+checkpoint,encoder,condition,eval_seed_base,episodes,success_count,success_at_end,success_once,mean_return,dr_design
+runs/ppo_rgb_nature_cnn_fixed_lr3e-4_ent0.0_n16_seed3_5000000_l1_nested_no_partial_reset_continued/final_ckpt.pt,nature_cnn,comp_color_texture,1000000,100,0,0.0,0.01,13.673275906071067,nested
+runs/ppo_rgb_nature_cnn_fixed_lr3e-4_ent0.0_n16_seed3_5000000_l2_nested_no_partial_reset_continued/final_ckpt.pt,nature_cnn,comp_color_texture,1000000,100,45,0.45,0.49,21.473103110603986,nested
+runs/ppo_rgb_nature_cnn_fixed_lr3e-4_ent0.0_n16_seed3_5000000_l3_nested_no_partial_reset_continued/final_ckpt.pt,nature_cnn,comp_color_texture,1000000,100,52,0.52,0.55,21.730069064497947,nested

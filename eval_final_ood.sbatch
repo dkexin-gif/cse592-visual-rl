@@ -14,19 +14,24 @@ cd "$SLURM_SUBMIT_DIR"
 case "${1:-}" in
     cnn1) encoder=nature_cnn; seed=1 ;;
     cnn2) encoder=nature_cnn; seed=2 ;;
+    cnn3) encoder=nature_cnn; seed=3 ;;
     resnet1) encoder=resnet18_frozen_spatial; seed=1 ;;
-    *) printf 'Usage: sbatch --account=ACCOUNT eval_final_ood.sbatch {cnn1|cnn2|resnet1}\n' >&2; exit 2 ;;
+    *) printf 'Usage: sbatch --account=ACCOUNT eval_final_ood.sbatch {cnn1|cnn2|cnn3|resnet1}\n' >&2; exit 2 ;;
 esac
 group=$1
-case "${SLURM_ARRAY_TASK_ID:-}" in
-    [0-8]) ;;
-    *) printf 'Expected a Slurm array index from 0 through 8.\n' >&2; exit 2 ;;
-esac
-read -r condition seed_base episodes < <(python -c '
+config=$(python -c '
 import sys
-from ood_protocol import EPISODES, NEW_SCENES, SEED_BASE
-print(tuple(NEW_SCENES)[int(sys.argv[1])], SEED_BASE, EPISODES)
-' "$SLURM_ARRAY_TASK_ID")
+from ood_protocol import CANONICAL, EPISODES, NEW_SCENES, SEED_BASE
+
+group, index = sys.argv[1:]
+conditions = tuple(NEW_SCENES)
+if group == "cnn3":
+    conditions = ("l0", *CANONICAL, *conditions)
+if not index.isdecimal() or int(index) >= len(conditions):
+    raise SystemExit(f"Expected a Slurm array index from 0 through {len(conditions) - 1}")
+print(conditions[int(index)], SEED_BASE, EPISODES)
+' "$group" "${SLURM_ARRAY_TASK_ID:-}")
+read -r condition seed_base episodes <<< "$config"
 output=results/ood_suites
 checkpoints=()
 for level in 1 2 3; do
