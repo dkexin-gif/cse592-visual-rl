@@ -1,0 +1,9 @@
+checkpoint,encoder,condition,eval_seed_base,episodes,success_count,success_at_end,success_once,mean_return,dr_design
+runs/ppo_rgb_nature_cnn_fixed_lr3e-4_ent0.0_n16_seed3_5000000_nested_no_partial_reset/final_ckpt.pt,nature_cnn,unseen_color,1000000,100,2,0.02,0.03,5.839926805256109,nested
+runs/ppo_rgb_nature_cnn_fixed_lr3e-4_ent0.0_n16_seed3_5000000_nested_no_partial_reset_continued/final_ckpt.pt,nature_cnn,unseen_color,1000000,100,2,0.02,0.02,4.865709668654017,nested
+runs/ppo_rgb_nature_cnn_fixed_lr3e-4_ent0.0_n16_seed3_5000000_nested_no_partial_reset/final_ckpt.pt,nature_cnn,unseen_texture,1000000,100,55,0.55,0.58,24.729393746852875,nested
+runs/ppo_rgb_nature_cnn_fixed_lr3e-4_ent0.0_n16_seed3_5000000_nested_no_partial_reset_continued/final_ckpt.pt,nature_cnn,unseen_texture,1000000,100,2,0.02,0.03,5.994242286644533,nested
+runs/ppo_rgb_nature_cnn_fixed_lr3e-4_ent0.0_n16_seed3_5000000_nested_no_partial_reset/final_ckpt.pt,nature_cnn,extreme_light,1000000,100,46,0.46,0.52,22.576106005199254,nested
+runs/ppo_rgb_nature_cnn_fixed_lr3e-4_ent0.0_n16_seed3_5000000_nested_no_partial_reset_continued/final_ckpt.pt,nature_cnn,extreme_light,1000000,100,2,0.02,0.02,5.6523064548748865,nested
+runs/ppo_rgb_nature_cnn_fixed_lr3e-4_ent0.0_n16_seed3_5000000_nested_no_partial_reset/final_ckpt.pt,nature_cnn,distractors,1000000,100,75,0.75,0.8,31.420071984604,nested
+runs/ppo_rgb_nature_cnn_fixed_lr3e-4_ent0.0_n16_seed3_5000000_nested_no_partial_reset_continued/final_ckpt.pt,nature_cnn,distractors,1000000,100,3,0.03,0.04,6.616022771927528,nested
