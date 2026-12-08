@@ -14,7 +14,8 @@ SAVED_STEPS = (1_024_000, 2_048_000, 3_072_000, 4_096_000)
 
 
 def checkpoint_paths(level, seed):
-    stem = f"ppo_rgb_nature_cnn_fixed_lr3e-4_ent0.0_n16_seed{seed}_5000000_l{level}_nested_no_partial_reset"
+    level_tag = f"_l{level}" if level else ""
+    stem = f"ppo_rgb_nature_cnn_fixed_lr3e-4_ent0.0_n16_seed{seed}_5000000{level_tag}_nested_no_partial_reset"
     for offset, name, final_label in (
         (0, stem, "（首训最终）"), (STAGE_END, stem + "_continued", "（续训最终）")
     ):

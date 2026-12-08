@@ -10,18 +10,19 @@ from results.nested_cnn_seed1_seed2.make_report import STAGE_END, checkpoint_pat
 
 OUTPUT = Path(__file__).resolve().parent / "results" / "learning_curves"
 SEEDS = (1, 2, 3)
-LEVELS = (1, 2, 3)
+LEVELS = (0, 1, 2, 3)
 COLUMNS = ("seed", "level", "cumulative_steps", "checkpoint", "eval_seed_base", "episodes",
            "success_count", "success_at_end", "success_once", "mean_return")
 
 
 def collect_results():
     data = load_results()
-    for level in LEVELS:
-        path = OUTPUT / "raw" / f"seed3_l{level}.csv"
+    raw_groups = [(seed, 0) for seed in SEEDS] + [(3, level) for level in LEVELS if level]
+    for seed, level in raw_groups:
+        path = OUTPUT / "raw" / f"seed{seed}_l{level}.csv"
         if not path.is_file():
             continue
-        expected = {checkpoint for _, _, checkpoint in checkpoint_paths(level, 3)}
+        expected = {checkpoint for _, _, checkpoint in checkpoint_paths(level, seed)}
         found = set()
         with path.open(newline="") as source:
             for row in csv.DictReader(source):
@@ -75,13 +76,14 @@ def plot_results(rows):
 
     sns.set_theme(style="whitegrid", context="paper", font_scale=1.3)
     levels = [f"L{level}" for level in LEVELS]
-    palette = dict(zip(levels, sns.color_palette("colorblind", len(levels))))
+    palette = dict(zip(levels[1:], sns.color_palette("colorblind", 3)))
+    palette["L0"] = "#984EA3"
     data = pd.DataFrame(rows)
     data["steps_millions"] = data["cumulative_steps"] / 1_000_000
     data["success_percent"] = data["success_at_end"].astype(float) * 100
     for seed in SEEDS:
         subset = data[data["seed"] == seed]
-        if len(subset) != sum(len(tuple(checkpoint_paths(level, seed))) for level in LEVELS):
+        if not (subset["level"] == "L0").any():
             continue
         fig, ax = plt.subplots(figsize=(8.4, 4.6), layout="constrained")
         ax.axvline(STAGE_END / 1_000_000, color="0.45", linestyle="--", linewidth=1, zorder=1)
@@ -89,7 +91,7 @@ def plot_results(rows):
                 va="top", fontsize=9, color="0.35")
         sns.lineplot(data=subset, x="steps_millions", y="success_percent", hue="level",
                      style="level", hue_order=levels, style_order=levels, palette=palette,
-                     markers=["o", "s", "D"], dashes=False, estimator=None,
+                     markers=["^", "o", "s", "D"], dashes=False, estimator=None,
                      linewidth=2, markersize=5, ax=ax)
         ax.set(title=f"CNN learning curves · Seed {seed}", xlabel="Cumulative training steps (millions)",
                ylabel="Deterministic success at end", xlim=(0, 10.3), ylim=(-3, 103),
